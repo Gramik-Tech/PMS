@@ -2078,6 +2078,18 @@ textarea {
   box-shadow: 0 -8px 24px rgba(6, 29, 43, 0.06);
 }
 
+.tk-timer-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-elevated));
+}
+
 @media (min-width: 900px) {
   .tk-stats {
     grid-template-columns: repeat(5, minmax(0, 1fr));

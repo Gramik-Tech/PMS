@@ -250,9 +250,10 @@ model EmployeeProfile {
   directReports    EmployeeProfile[] @relation("EmployeeManager")
   managedProjects  Project[]         @relation("ProjectManager")
   projectMembers   ProjectMember[]
-  assignments      ItTaskAssignment[]
-  workSessions     ItTaskWorkSession[]
-  devices          MonitoringDevice[]
+  assignments          ItTaskAssignment[]
+  workSessions         ItTaskWorkSession[]
+  guestTicketSessions  GuestTicketWorkSession[]
+  devices              MonitoringDevice[]
   sessions         MonitoringSession[]
   activitySamples  MonitoringActivitySample[]
   pauseEvents      MonitoringPauseEvent[]
@@ -651,18 +652,41 @@ model GuestTicket {
   priority      GuestTicketPriority @default(MEDIUM)
   assignedToId  String?
   assignedAt    DateTime?
+  actualHours   Float               @default(0)
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
   resolvedAt    DateTime?
 
-  comments   GuestTicketComment[]
-  assignedTo User?                @relation("GuestTicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  comments     GuestTicketComment[]
+  workSessions GuestTicketWorkSession[]
+  assignedTo   User?                @relation("GuestTicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
 
   @@index([email, createdAt])
   @@index([status, createdAt])
   @@index([resolvedAt])
   @@index([assignedToId, status])
   @@index([category])
+}
+
+model GuestTicketWorkSession {
+  id          String    @id @default(cuid())
+  ticketId    String
+  employeeId  String
+  startedAt   DateTime
+  endedAt     DateTime?
+  durationSec Int       @default(0)
+  isActive    Boolean   @default(true)
+  note        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  ticket   GuestTicket     @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@index([employeeId, isActive])
+  @@index([employeeId, startedAt])
+  @@index([startedAt])
 }
 
 model GuestTicketComment {

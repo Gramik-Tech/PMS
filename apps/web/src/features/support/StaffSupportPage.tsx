@@ -8,6 +8,8 @@ import {
   fetchSupportStats,
   fetchSupportTicket,
   fetchSupportTickets,
+  startSupportTicketTimer,
+  stopSupportTicketTimer,
   SupportAssignee,
   SupportStats,
   SupportTicket,
@@ -23,10 +25,31 @@ import {
 
 type Mode = 'all' | 'assigned';
 
+function formatHms(totalSec: number) {
+  const sec = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function liveElapsedSec(ticket: SupportTicket, nowMs: number) {
+  const active = ticket.activeTimer;
+  const completedSec = Math.round((ticket.actualHours || 0) * 3600);
+  if (!active?.isActive) return completedSec;
+  const running = Math.max(
+    0,
+    Math.floor((nowMs - new Date(active.startedAt).getTime()) / 1000),
+  );
+  return completedSec + (active.durationSec || 0) + running;
+}
+
 export function StaffSupportPage({ mode }: { mode: Mode }) {
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const { push } = useToast();
   const canAssign = hasPermission('tickets.assign');
+  const canWrite = hasPermission('tickets.write');
+  const myEmployeeId = user?.employee?.id || null;
 
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [stats, setStats] = useState<SupportStats | null>(null);
@@ -40,6 +63,8 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
   const [reply, setReply] = useState('');
   const [assignTo, setAssignTo] = useState('');
   const [replyBusy, setReplyBusy] = useState(false);
+  const [timerBusy, setTimerBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
 
   const title = mode === 'assigned' ? 'My Assigned Tickets' : 'All Tickets';
 
@@ -77,6 +102,19 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
       .then(setAssignees)
       .catch(() => setAssignees([]));
   }, [canAssign]);
+
+  const hasRunning = useMemo(
+    () =>
+      tickets.some((t) => t.activeTimer?.isActive) ||
+      Boolean(active?.activeTimer?.isActive),
+    [tickets, active],
+  );
+
+  useEffect(() => {
+    if (!hasRunning) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasRunning]);
 
   const scopedStats = useMemo(() => {
     if (!stats) return null;
@@ -152,6 +190,43 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     }
   }
 
+  function canRunTimer(ticket: SupportTicket) {
+    if (!canWrite || !myEmployeeId) return false;
+    if (ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') return false;
+    if (canAssign) return true;
+    return !ticket.assignedToId || ticket.assignedToId === user?.id;
+  }
+
+  async function startTimer(ticketId: string) {
+    setTimerBusy(true);
+    try {
+      const ticket = await startSupportTicketTimer(ticketId);
+      if (active?.id === ticketId) setActive(ticket);
+      push('Timer started — you are locked busy on this ticket');
+      setNow(Date.now());
+      await refresh();
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Could not start timer');
+    } finally {
+      setTimerBusy(false);
+    }
+  }
+
+  async function stopTimer(ticketId: string) {
+    setTimerBusy(true);
+    try {
+      const ticket = await stopSupportTicketTimer(ticketId);
+      if (active?.id === ticketId) setActive(ticket);
+      push('Timer stopped');
+      setNow(Date.now());
+      await refresh();
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Could not stop timer');
+    } finally {
+      setTimerBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -159,7 +234,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
           <h1 className="page-title">{title}</h1>
           <p className="text-sm text-[var(--text-muted)] mt-1">
             {mode === 'assigned'
-              ? 'Tickets assigned to you'
+              ? 'Tickets assigned to you — start timer during working hours to lock busy.'
               : stats?.scope === 'assigned'
                 ? 'Showing tickets assigned to you'
                 : 'All support desk tickets'}
@@ -253,6 +328,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                 <th>Priority</th>
                 <th>Status</th>
                 <th>Assignee</th>
+                <th>Timer</th>
                 <th>Updated</th>
                 <th>Action</th>
               </tr>
@@ -260,40 +336,90 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
             <tbody>
               {tickets.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="tk-empty">
+                  <td colSpan={10} className="tk-empty">
                     {busy ? 'Loading…' : 'No tickets found.'}
                   </td>
                 </tr>
               ) : (
-                tickets.map((t) => (
-                  <tr key={t.id}>
-                    <td className="tk-mono">{t.ticketNumber}</td>
-                    <td className="tk-subject">{t.title}</td>
-                    <td>{t.email}</td>
-                    <td>{t.category || '—'}</td>
-                    <td>
-                      <span className={priorityClass(t.priority)}>
-                        {priorityLabel[t.priority]}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={statusClass(t.status)}>
-                        {statusLabel[t.status] || t.status}
-                      </span>
-                    </td>
-                    <td>{t.assignedTo?.fullName || '—'}</td>
-                    <td>{formatTicketDate(t.updatedAt)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="tk-btn-outline"
-                        onClick={() => void openTicket(t.id)}
-                      >
-                        Open
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                tickets.map((t) => {
+                  const running = Boolean(t.activeTimer?.isActive);
+                  const elapsed = liveElapsedSec(t, now);
+                  return (
+                    <tr
+                      key={t.id}
+                      style={
+                        running
+                          ? {
+                              background:
+                                'color-mix(in srgb, var(--accent-soft) 70%, transparent)',
+                            }
+                          : undefined
+                      }
+                    >
+                      <td className="tk-mono">{t.ticketNumber}</td>
+                      <td className="tk-subject">{t.title}</td>
+                      <td>{t.email}</td>
+                      <td>{t.category || '—'}</td>
+                      <td>
+                        <span className={priorityClass(t.priority)}>
+                          {priorityLabel[t.priority]}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={statusClass(t.status)}>
+                          {statusLabel[t.status] || t.status}
+                        </span>
+                      </td>
+                      <td>{t.assignedTo?.fullName || '—'}</td>
+                      <td>
+                        <div
+                          className="font-semibold tabular-nums"
+                          style={{
+                            color: running ? 'var(--accent)' : 'var(--text)',
+                            fontSize: running ? '1.05rem' : '0.9rem',
+                          }}
+                        >
+                          {formatHms(elapsed)}
+                        </div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {running ? 'Locked busy' : 'Stopped'}
+                        </div>
+                      </td>
+                      <td>{formatTicketDate(t.updatedAt)}</td>
+                      <td>
+                        <div className="flex flex-wrap gap-1">
+                          <button
+                            type="button"
+                            className="tk-btn-outline"
+                            onClick={() => void openTicket(t.id)}
+                          >
+                            Open
+                          </button>
+                          {canRunTimer(t) && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={running || timerBusy}
+                                onClick={() => void startTimer(t.id)}
+                              >
+                                Start
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                disabled={!running || timerBusy}
+                                onClick={() => void stopTimer(t.id)}
+                              >
+                                Stop
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -321,6 +447,47 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
               <p className="tk-drawer-desc">{active.description}</p>
 
               <div className="space-y-3 mt-4">
+                {canRunTimer(active) && (
+                  <div className="tk-timer-box">
+                    <div>
+                      <div className="tk-muted text-xs">Work timer</div>
+                      <div
+                        className="font-semibold tabular-nums text-xl"
+                        style={{
+                          color: active.activeTimer?.isActive
+                            ? 'var(--accent)'
+                            : 'var(--text)',
+                        }}
+                      >
+                        {formatHms(liveElapsedSec(active, now))}
+                      </div>
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {active.activeTimer?.isActive
+                          ? 'Running — employee locked busy on workforce board'
+                          : 'Stopped · only during working hours'}
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={Boolean(active.activeTimer?.isActive) || timerBusy}
+                        onClick={() => void startTimer(active.id)}
+                      >
+                        Start
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={!active.activeTimer?.isActive || timerBusy}
+                        onClick={() => void stopTimer(active.id)}
+                      >
+                        Stop
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <label className="tk-field">
                   <span>Status</span>
                   <select

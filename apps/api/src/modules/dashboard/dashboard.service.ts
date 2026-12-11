@@ -217,48 +217,77 @@ export class DashboardService {
       project: { select: { id: true, name: true } },
     } as const;
 
-    // Busy = active work timer only. Stopping the timer frees the employee even if
-    // the task remains IN_PROGRESS (stopTimer does not change task status).
-    const [activeTimers, todaySessions] = await Promise.all([
-      this.prisma.itTaskWorkSession.findMany({
-        where: {
-          employeeId: { in: ids },
-          isActive: true,
-          task: { deletedAt: null },
-        },
-        select: {
-          employeeId: true,
-          startedAt: true,
-          durationSec: true,
-          taskId: true,
-          task: { select: taskSelect },
-        },
-        orderBy: { startedAt: 'desc' },
-      }),
-      this.prisma.itTaskWorkSession.findMany({
-        where: {
-          employeeId: { in: ids },
-          OR: [
-            { startedAt: { gte: startOfDay } },
-            { endedAt: { gte: startOfDay } },
-            { isActive: true },
-          ],
-        },
-        select: {
-          employeeId: true,
-          startedAt: true,
-          endedAt: true,
-          durationSec: true,
-          isActive: true,
-        },
-      }),
-    ]);
+    // Busy = active work timer only (task or support ticket). Stopping frees the emp.
+    const [activeTimers, activeTicketTimers, todaySessions, todayTicketSessions] =
+      await Promise.all([
+        this.prisma.itTaskWorkSession.findMany({
+          where: {
+            employeeId: { in: ids },
+            isActive: true,
+            task: { deletedAt: null },
+          },
+          select: {
+            employeeId: true,
+            startedAt: true,
+            durationSec: true,
+            taskId: true,
+            task: { select: taskSelect },
+          },
+          orderBy: { startedAt: 'desc' },
+        }),
+        this.prisma.guestTicketWorkSession.findMany({
+          where: { employeeId: { in: ids }, isActive: true },
+          select: {
+            employeeId: true,
+            startedAt: true,
+            durationSec: true,
+            ticket: {
+              select: { id: true, title: true, ticketNumber: true, status: true },
+            },
+          },
+          orderBy: { startedAt: 'desc' },
+        }),
+        this.prisma.itTaskWorkSession.findMany({
+          where: {
+            employeeId: { in: ids },
+            OR: [
+              { startedAt: { gte: startOfDay } },
+              { endedAt: { gte: startOfDay } },
+              { isActive: true },
+            ],
+          },
+          select: {
+            employeeId: true,
+            startedAt: true,
+            endedAt: true,
+            durationSec: true,
+            isActive: true,
+          },
+        }),
+        this.prisma.guestTicketWorkSession.findMany({
+          where: {
+            employeeId: { in: ids },
+            OR: [
+              { startedAt: { gte: startOfDay } },
+              { endedAt: { gte: startOfDay } },
+              { isActive: true },
+            ],
+          },
+          select: {
+            employeeId: true,
+            startedAt: true,
+            endedAt: true,
+            durationSec: true,
+            isActive: true,
+          },
+        }),
+      ]);
 
     type TaskInfo = {
       id: string;
       title: string;
-      status: TaskStatus;
-      actualHours: number;
+      status: TaskStatus | string;
+      actualHours?: number;
       project: { id: string; name: string } | null;
     };
 
@@ -275,10 +304,24 @@ export class DashboardService {
         });
       }
     }
+    for (const row of activeTicketTimers) {
+      if (!timerByEmployee.has(row.employeeId)) {
+        timerByEmployee.set(row.employeeId, {
+          startedAt: row.startedAt,
+          durationSec: row.durationSec,
+          task: {
+            id: row.ticket.id,
+            title: `${row.ticket.ticketNumber}: ${row.ticket.title}`,
+            status: row.ticket.status,
+            project: { id: 'support', name: 'Support Desk' },
+          },
+        });
+      }
+    }
 
     // Closed sessions today only — active timer is added live on the UI.
     const todayClosedSecByEmployee = new Map<string, number>();
-    for (const row of todaySessions) {
+    for (const row of [...todaySessions, ...todayTicketSessions]) {
       if (row.isActive) continue;
       const endedAt = row.endedAt || row.startedAt;
       const sec = this.secondsOverlappingToday(row.startedAt, endedAt, startOfDay);

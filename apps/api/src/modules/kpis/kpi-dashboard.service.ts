@@ -205,28 +205,40 @@ export class KpiDashboardService {
     now = new Date(),
   ) {
     if (!employeeIds.length) return new Map<string, number>();
-    const sessions = await this.prisma.itTaskWorkSession.findMany({
-      where: {
-        employeeId: { in: employeeIds },
-        OR: [
-          { startedAt: { gte: from, lte: to } },
-          { endedAt: { gte: from, lte: to } },
-          { isActive: true },
-          {
-            AND: [{ startedAt: { lte: from } }, { OR: [{ endedAt: { gte: from } }, { endedAt: null }] }],
-          },
-        ],
-      },
-      select: {
-        employeeId: true,
-        startedAt: true,
-        endedAt: true,
-        isActive: true,
-      },
-    });
+    const sessionWhere = {
+      employeeId: { in: employeeIds },
+      OR: [
+        { startedAt: { gte: from, lte: to } },
+        { endedAt: { gte: from, lte: to } },
+        { isActive: true },
+        {
+          AND: [{ startedAt: { lte: from } }, { OR: [{ endedAt: { gte: from } }, { endedAt: null }] }],
+        },
+      ],
+    };
+    const [sessions, ticketSessions] = await Promise.all([
+      this.prisma.itTaskWorkSession.findMany({
+        where: sessionWhere,
+        select: {
+          employeeId: true,
+          startedAt: true,
+          endedAt: true,
+          isActive: true,
+        },
+      }),
+      this.prisma.guestTicketWorkSession.findMany({
+        where: sessionWhere,
+        select: {
+          employeeId: true,
+          startedAt: true,
+          endedAt: true,
+          isActive: true,
+        },
+      }),
+    ]);
 
     const byEmp = new Map<string, { start: number; end: number }[]>();
-    for (const s of sessions) {
+    for (const s of [...sessions, ...ticketSessions]) {
       const interval = sessionOverlapInterval(
         s.startedAt,
         s.isActive ? null : s.endedAt,
@@ -763,23 +775,63 @@ export class KpiDashboardService {
     const ids = employees.map((e) => e.id);
     const now = new Date();
     const workSec = await this.workSecondsByEmployee(ids, range.from, range.to, now);
-    const activeTimers = await this.prisma.itTaskWorkSession.findMany({
-      where: { employeeId: { in: ids }, isActive: true, task: { deletedAt: null } },
-      select: {
-        employeeId: true,
-        startedAt: true,
-        task: { select: { id: true, title: true } },
-      },
-    });
-    const timerByEmp = new Map(activeTimers.map((t) => [t.employeeId, t]));
-    const sessions = await this.prisma.itTaskWorkSession.count({
-      where: {
-        employeeId: { in: ids },
-        isActive: false,
-        startedAt: { lte: range.to },
-        OR: [{ endedAt: { gte: range.from } }, { endedAt: null }],
-      },
-    });
+    const [activeTimers, activeTicketTimers] = await Promise.all([
+      this.prisma.itTaskWorkSession.findMany({
+        where: { employeeId: { in: ids }, isActive: true, task: { deletedAt: null } },
+        select: {
+          employeeId: true,
+          startedAt: true,
+          task: { select: { id: true, title: true } },
+        },
+      }),
+      this.prisma.guestTicketWorkSession.findMany({
+        where: { employeeId: { in: ids }, isActive: true },
+        select: {
+          employeeId: true,
+          startedAt: true,
+          ticket: { select: { id: true, title: true, ticketNumber: true } },
+        },
+      }),
+    ]);
+    const timerByEmp = new Map<
+      string,
+      { startedAt: Date; task: { id: string; title: string } }
+    >();
+    for (const t of activeTimers) {
+      if (!timerByEmp.has(t.employeeId)) {
+        timerByEmp.set(t.employeeId, { startedAt: t.startedAt, task: t.task });
+      }
+    }
+    for (const t of activeTicketTimers) {
+      if (!timerByEmp.has(t.employeeId)) {
+        timerByEmp.set(t.employeeId, {
+          startedAt: t.startedAt,
+          task: {
+            id: t.ticket.id,
+            title: `${t.ticket.ticketNumber}: ${t.ticket.title}`,
+          },
+        });
+      }
+    }
+    const [taskSessionCount, ticketSessionCount] = await Promise.all([
+      this.prisma.itTaskWorkSession.count({
+        where: {
+          employeeId: { in: ids },
+          isActive: false,
+          startedAt: { lte: range.to },
+          OR: [{ endedAt: { gte: range.from } }, { endedAt: null }],
+        },
+      }),
+      this.prisma.guestTicketWorkSession.count({
+        where: {
+          employeeId: { in: ids },
+          isActive: false,
+          startedAt: { lte: range.to },
+          OR: [{ endedAt: { gte: range.from } }, { endedAt: null }],
+        },
+      }),
+    ]);
+    const sessions = taskSessionCount + ticketSessionCount;
 
     const rows = employees.map((emp) => {
       const actualSec = workSec.get(emp.id) ?? 0;

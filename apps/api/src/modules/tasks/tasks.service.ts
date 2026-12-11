@@ -229,10 +229,15 @@ export class TasksService {
     if (!user.employeeId) throw new ForbiddenException('Employee profile required');
     await this.get(id, user);
 
-    const active = await this.prisma.itTaskWorkSession.findFirst({
-      where: { employeeId: user.employeeId, isActive: true },
-    });
-    if (active) {
+    const [activeTask, activeTicket] = await Promise.all([
+      this.prisma.itTaskWorkSession.findFirst({
+        where: { employeeId: user.employeeId, isActive: true },
+      }),
+      this.prisma.guestTicketWorkSession.findFirst({
+        where: { employeeId: user.employeeId, isActive: true },
+      }),
+    ]);
+    if (activeTask || activeTicket) {
       throw new BadRequestException(
         'Overlapping timers are disabled. Stop the active timer first.',
       );

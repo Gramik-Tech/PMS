@@ -73,4 +73,16 @@ export class SupportTicketsController {
   ) {
     return this.supportTickets.addComment(user, id, dto);
   }
+
+  @Post('tickets/:id/timer/start')
+  @RequirePermissions(PermissionKey.TICKETS_WRITE)
+  startTimer(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.supportTickets.startTimer(user, id);
+  }
+
+  @Post('tickets/:id/timer/stop')
+  @RequirePermissions(PermissionKey.TICKETS_WRITE)
+  stopTimer(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.supportTickets.stopTimer(user, id);
+  }
 }

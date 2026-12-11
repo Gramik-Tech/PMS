@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -6,11 +7,20 @@ import {
 import { GuestTicketStatus, Prisma } from '@prisma/client';
 import { PermissionKey } from '@pms/shared';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { isWithinWorkHours, WorkSchedule } from '../../common/work-schedule.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AddSupportTicketCommentDto,
   UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
+
+const ELEVATED_ROLES = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'IT_MANAGER',
+  'PROJECT_MANAGER',
+  'TEAM_LEADER',
+];
 
 @Injectable()
 export class SupportTicketsService {
@@ -18,6 +28,10 @@ export class SupportTicketsService {
 
   private canSeeAll(user: AuthUser) {
     return user.permissions.includes(PermissionKey.TICKETS_ASSIGN);
+  }
+
+  private isElevated(user: AuthUser) {
+    return user.roles.some((r) => ELEVATED_ROLES.includes(r));
   }
 
   private ticketInclude = {
@@ -28,10 +42,29 @@ export class SupportTicketsService {
         authorUser: { select: { id: true, fullName: true, email: true } },
       },
     },
+    workSessions: {
+      where: { isActive: true },
+      orderBy: { startedAt: 'desc' as const },
+      take: 5,
+      select: {
+        id: true,
+        employeeId: true,
+        startedAt: true,
+        durationSec: true,
+        isActive: true,
+      },
+    },
     _count: { select: { comments: true } },
   };
 
-  private serialize(ticket: any) {
+  private serialize(ticket: any, viewerEmployeeId?: string | null) {
+    const sessions = ticket.workSessions || [];
+    const myActive =
+      (viewerEmployeeId &&
+        sessions.find((s: any) => s.isActive && s.employeeId === viewerEmployeeId)) ||
+      sessions.find((s: any) => s.isActive) ||
+      null;
+
     return {
       id: ticket.id,
       ticketNumber: ticket.ticketNumber,
@@ -44,6 +77,7 @@ export class SupportTicketsService {
       priority: ticket.priority,
       assignedToId: ticket.assignedToId,
       assignedAt: ticket.assignedAt,
+      actualHours: ticket.actualHours ?? 0,
       assignedTo: ticket.assignedTo
         ? {
             id: ticket.assignedTo.id,
@@ -55,6 +89,22 @@ export class SupportTicketsService {
       updatedAt: ticket.updatedAt,
       resolvedAt: ticket.resolvedAt,
       commentCount: ticket._count?.comments ?? ticket.comments?.length ?? 0,
+      workSessions: sessions.map((s: any) => ({
+        id: s.id,
+        employeeId: s.employeeId,
+        startedAt: s.startedAt,
+        durationSec: s.durationSec,
+        isActive: s.isActive,
+      })),
+      activeTimer: myActive
+        ? {
+            id: myActive.id,
+            employeeId: myActive.employeeId,
+            startedAt: myActive.startedAt,
+            durationSec: myActive.durationSec,
+            isActive: true,
+          }
+        : null,
       comments: ticket.comments?.map((c: any) => ({
         id: c.id,
         body: c.body,
@@ -70,6 +120,35 @@ export class SupportTicketsService {
   private scopeWhere(user: AuthUser): Prisma.GuestTicketWhereInput {
     if (this.canSeeAll(user)) return {};
     return { assignedToId: user.userId };
+  }
+
+  private async assertNoOverlappingTimer(employeeId: string) {
+    const [taskTimer, ticketTimer] = await Promise.all([
+      this.prisma.itTaskWorkSession.findFirst({
+        where: { employeeId, isActive: true },
+      }),
+      this.prisma.guestTicketWorkSession.findFirst({
+        where: { employeeId, isActive: true },
+      }),
+    ]);
+    if (taskTimer || ticketTimer) {
+      throw new BadRequestException(
+        'Overlapping timers are disabled. Stop the active timer first.',
+      );
+    }
+  }
+
+  private async assertWithinWorkHours(user: AuthUser) {
+    if (this.isElevated(user) || !user.employeeId) return;
+    const emp = await this.prisma.employeeProfile.findUnique({
+      where: { id: user.employeeId },
+      select: { workSchedule: true },
+    });
+    if (!isWithinWorkHours((emp?.workSchedule as WorkSchedule) || null)) {
+      throw new BadRequestException(
+        'Timer can only run during your working hours. You are locked outside shift.',
+      );
+    }
   }
 
   async stats(user: AuthUser) {
@@ -132,7 +211,7 @@ export class SupportTicketsService {
       orderBy: { updatedAt: 'desc' },
       include: this.ticketInclude,
     });
-    return tickets.map((t) => this.serialize(t));
+    return tickets.map((t) => this.serialize(t, user.employeeId));
   }
 
   async get(user: AuthUser, id: string) {
@@ -141,7 +220,7 @@ export class SupportTicketsService {
       include: this.ticketInclude,
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    return this.serialize(ticket);
+    return this.serialize(ticket, user.employeeId);
   }
 
   async update(user: AuthUser, id: string, dto: UpdateSupportTicketDto) {
@@ -232,7 +311,9 @@ export class SupportTicketsService {
       where: {
         deletedAt: null,
         isActive: true,
-        roles: { some: { role: { key: { in: ['EMPLOYEE', 'TEAM_LEADER', 'IT_MANAGER', 'ADMIN'] } } } },
+        roles: {
+          some: { role: { key: { in: ['EMPLOYEE', 'TEAM_LEADER', 'IT_MANAGER', 'ADMIN'] } } },
+        },
       },
       orderBy: { fullName: 'asc' },
       select: {
@@ -248,5 +329,82 @@ export class SupportTicketsService {
       email: u.email,
       roles: u.roles.map((r) => r.role.key),
     }));
+  }
+
+  async startTimer(user: AuthUser, id: string) {
+    if (!user.employeeId) {
+      throw new ForbiddenException('Employee profile required to run timer');
+    }
+
+    const ticket = await this.prisma.guestTicket.findFirst({
+      where: { id, ...this.scopeWhere(user) },
+    });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+
+    if (
+      !this.canSeeAll(user) &&
+      ticket.assignedToId &&
+      ticket.assignedToId !== user.userId
+    ) {
+      throw new ForbiddenException('Only the assignee can start this timer');
+    }
+
+    await this.assertWithinWorkHours(user);
+    await this.assertNoOverlappingTimer(user.employeeId);
+
+    await this.prisma.guestTicketWorkSession.create({
+      data: {
+        ticketId: id,
+        employeeId: user.employeeId,
+        startedAt: new Date(),
+        isActive: true,
+      },
+    });
+
+    if (ticket.status === GuestTicketStatus.OPEN) {
+      await this.prisma.guestTicket.update({
+        where: { id },
+        data: { status: GuestTicketStatus.IN_PROGRESS },
+      });
+    }
+
+    return this.get(user, id);
+  }
+
+  async stopTimer(user: AuthUser, id: string) {
+    if (!user.employeeId) {
+      throw new ForbiddenException('Employee profile required to run timer');
+    }
+
+    const ticket = await this.prisma.guestTicket.findFirst({
+      where: { id, ...this.scopeWhere(user) },
+    });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+
+    const session = await this.prisma.guestTicketWorkSession.findFirst({
+      where: { ticketId: id, employeeId: user.employeeId, isActive: true },
+    });
+    if (!session) throw new BadRequestException('No active timer for this ticket');
+
+    const endedAt = new Date();
+    const durationSec =
+      session.durationSec +
+      Math.max(0, Math.floor((endedAt.getTime() - session.startedAt.getTime()) / 1000));
+
+    await this.prisma.guestTicketWorkSession.update({
+      where: { id: session.id },
+      data: { endedAt, isActive: false, durationSec },
+    });
+
+    const total = await this.prisma.guestTicketWorkSession.aggregate({
+      where: { ticketId: id },
+      _sum: { durationSec: true },
+    });
+    await this.prisma.guestTicket.update({
+      where: { id },
+      data: { actualHours: Number(((total._sum.durationSec || 0) / 3600).toFixed(2)) },
+    });
+
+    return this.get(user, id);
   }
 }

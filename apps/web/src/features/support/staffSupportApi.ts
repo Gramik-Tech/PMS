@@ -1,8 +1,19 @@
 import { api } from '../../lib/api';
 import type { GuestTicket, GuestTicketPriority, GuestTicketStatus } from './guestApi';
 
+export type SupportTicketWorkSession = {
+  id: string;
+  employeeId: string;
+  startedAt: string;
+  durationSec: number;
+  isActive: boolean;
+};
+
 export type SupportTicket = GuestTicket & {
   assignedAt?: string | null;
+  actualHours?: number;
+  workSessions?: SupportTicketWorkSession[];
+  activeTimer?: SupportTicketWorkSession | null;
 };
 
 export type SupportStats = {
@@ -63,4 +74,18 @@ export function commentSupportTicket(id: string, body: string) {
 
 export function fetchSupportAssignees() {
   return api<SupportAssignee[]>('/support/tickets/assignees');
+}
+
+export function startSupportTicketTimer(id: string) {
+  return api<SupportTicket>(`/support/tickets/${id}/timer/start`, {
+    method: 'POST',
+    body: '{}',
+  });
+}
+
+export function stopSupportTicketTimer(id: string) {
+  return api<SupportTicket>(`/support/tickets/${id}/timer/stop`, {
+    method: 'POST',
+    body: '{}',
+  });
 }

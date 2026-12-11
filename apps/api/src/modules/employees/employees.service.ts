@@ -54,26 +54,44 @@ export class EmployeesService {
     const ids = employees.map((e) => e.id);
     if (!ids.length) return [];
 
-    // Free/busy follows the active work timer only (not IN_PROGRESS assignment).
-    const activeSessions = await this.prisma.itTaskWorkSession.findMany({
-      where: {
-        employeeId: { in: ids },
-        isActive: true,
-        task: { deletedAt: null },
-      },
-      include: {
-        task: { select: { id: true, title: true, status: true } },
-      },
-      orderBy: { startedAt: 'desc' },
-    });
+    // Free/busy follows the active work timer only (task or support ticket).
+    const [activeSessions, activeTicketSessions] = await Promise.all([
+      this.prisma.itTaskWorkSession.findMany({
+        where: {
+          employeeId: { in: ids },
+          isActive: true,
+          task: { deletedAt: null },
+        },
+        include: {
+          task: { select: { id: true, title: true, status: true } },
+        },
+        orderBy: { startedAt: 'desc' },
+      }),
+      this.prisma.guestTicketWorkSession.findMany({
+        where: { employeeId: { in: ids }, isActive: true },
+        include: {
+          ticket: { select: { id: true, title: true, ticketNumber: true, status: true } },
+        },
+        orderBy: { startedAt: 'desc' },
+      }),
+    ]);
 
     const runningByEmployee = new Map<
       string,
-      { id: string; title: string; status: TaskStatus }
+      { id: string; title: string; status: TaskStatus | string }
     >();
     for (const row of activeSessions) {
       if (!runningByEmployee.has(row.employeeId)) {
         runningByEmployee.set(row.employeeId, row.task);
+      }
+    }
+    for (const row of activeTicketSessions) {
+      if (!runningByEmployee.has(row.employeeId)) {
+        runningByEmployee.set(row.employeeId, {
+          id: row.ticket.id,
+          title: `${row.ticket.ticketNumber}: ${row.ticket.title}`,
+          status: row.ticket.status,
+        });
       }
     }
 
