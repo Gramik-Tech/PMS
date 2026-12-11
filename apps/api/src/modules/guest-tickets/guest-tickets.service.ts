@@ -122,6 +122,11 @@ export class GuestTicketsService {
     );
 
     const isDev = this.config.get('NODE_ENV') !== 'production';
+    if (!sendResult.delivered && !isDev) {
+      throw new BadRequestException(
+        'Could not send OTP email right now. Please try again in a minute.',
+      );
+    }
     return {
       success: true,
       email,

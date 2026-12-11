@@ -90,13 +90,20 @@ export class MailService {
       return { delivered: false, logged: true };
     }
 
-    await transporter.sendMail({
-      from: this.getFrom(),
-      to,
-      subject,
-      text,
-      html,
-    });
-    return { delivered: true, logged: false };
+    try {
+      await transporter.sendMail({
+        from: this.getFrom(),
+        to,
+        subject,
+        text,
+        html,
+      });
+      this.logger.log(`OTP email delivered to ${to} (${purposeLabel})`);
+      return { delivered: true, logged: false };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'unknown mail error';
+      this.logger.error(`OTP email failed for ${to}: ${message}`);
+      return { delivered: false, logged: true };
+    }
   }
 }
