@@ -6,6 +6,8 @@ import { useTheme } from '../lib/theme';
 
 const adminLinks = [
   { to: '/home', label: 'Dashboard', permission: 'monitoring.read' },
+  { to: '/support-desk', label: 'All Tickets', permission: 'tickets.assign' },
+  { to: '/support-desk/assigned', label: 'My Assigned Tickets', permission: 'tickets.read' },
   { to: '/employees', label: 'Employees', permission: 'employees.read' },
   { to: '/project-managers', label: 'Project Managers', permission: 'employees.write' },
   { to: '/projects', label: 'Projects', permission: 'projects.read' },
@@ -30,6 +32,8 @@ const icons: Record<string, string> = {
   'KPI Management': 'M5 19V9m5 10V5m5 14v-7m5 7V8',
   'Project Managers': 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 8a7 7 0 0 1 14 0M17 8h4M19 6v4',
   'My Activity': 'M4 12h3l2-5 4 10 2-5h5',
+  'All Tickets': 'M4 9.5V6.8A1.8 1.8 0 0 1 5.8 5h12.4A1.8 1.8 0 0 1 20 6.8v2.7a2 2 0 0 0 0 3.8v2.7a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 16v-2.7a2 2 0 0 0 0-3.8Z',
+  'My Assigned Tickets': 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
 };
 
 function NavIcon({ name }: { name: string }) {
@@ -55,6 +59,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ...adminLinks.filter((l) => {
       // Employees land on /kpis as home — hide duplicate KPI + monitoring home links.
       if (isEmployeeOnly && (l.to === '/home' || l.to === '/kpis')) return false;
+      // Employees only see assigned tickets (not All Tickets).
+      if (isEmployeeOnly && l.to === '/support-desk') return false;
       return hasPermission(l.permission);
     }),
     ...(isEmployeeOnly ? [{ to: '/activity', label: 'My Activity' }] : []),

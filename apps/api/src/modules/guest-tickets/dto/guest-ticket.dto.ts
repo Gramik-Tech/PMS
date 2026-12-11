@@ -46,6 +46,11 @@ export class CreateGuestTicketDto {
   requesterName?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  category?: string;
+
+  @IsOptional()
   @IsEnum(GuestTicketPriority)
   priority?: GuestTicketPriority;
 }

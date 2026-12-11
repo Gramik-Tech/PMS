@@ -82,7 +82,8 @@ export class GuestTicketsService {
         email: this.normalizeEmail(payload.email),
         purpose: payload.purpose,
       };
-    } catch {
+    } catch (err) {
+      if (err instanceof UnauthorizedException) throw err;
       throw new UnauthorizedException('Guest session expired or invalid');
     }
   }
@@ -133,7 +134,6 @@ export class GuestTicketsService {
       purpose,
       expiresInSeconds: 600,
       delivered: sendResult.delivered,
-      // Local/dev convenience when SMTP is not configured
       ...(isDev && !sendResult.delivered ? { devOtp: otp } : {}),
     };
   }
@@ -184,7 +184,7 @@ export class GuestTicketsService {
     const y = day.getFullYear();
     const m = String(day.getMonth() + 1).padStart(2, '0');
     const d = String(day.getDate()).padStart(2, '0');
-    const prefix = `PMS-${y}${m}${d}-`;
+    const prefix = `GRT-${y}${m}${d}-`;
     const latest = await this.prisma.guestTicket.findFirst({
       where: { ticketNumber: { startsWith: prefix } },
       orderBy: { ticketNumber: 'desc' },
@@ -197,10 +197,8 @@ export class GuestTicketsService {
   }
 
   async createTicket(guestToken: string | undefined, dto: CreateGuestTicketDto) {
-    const guest = this.verifyGuestToken(
-      guestToken,
-      GuestOtpPurpose.CREATE_TICKET,
-    );
+    // Any verified guest session can create (create or track OTP).
+    const guest = this.verifyGuestToken(guestToken);
 
     const ticketNumber = await this.nextTicketNumber();
     const ticket = await this.prisma.guestTicket.create({
@@ -210,7 +208,12 @@ export class GuestTicketsService {
         requesterName: dto.requesterName?.trim() || null,
         title: dto.title.trim(),
         description: dto.description.trim(),
+        category: dto.category?.trim() || null,
         priority: dto.priority || GuestTicketPriority.MEDIUM,
+      },
+      include: {
+        _count: { select: { comments: true } },
+        assignedTo: { select: { id: true, fullName: true, email: true } },
       },
     });
 
@@ -218,19 +221,31 @@ export class GuestTicketsService {
   }
 
   async listTickets(guestToken: string | undefined) {
-    const guest = this.verifyGuestToken(
-      guestToken,
-      GuestOtpPurpose.OPEN_TICKETS,
-    );
+    const guest = this.verifyGuestToken(guestToken);
     const tickets = await this.prisma.guestTicket.findMany({
       where: { email: guest.email },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { updatedAt: 'desc' },
       include: {
         comments: { orderBy: { createdAt: 'asc' }, take: 1 },
+        assignedTo: { select: { id: true, fullName: true, email: true } },
         _count: { select: { comments: true } },
       },
     });
     return tickets.map((t) => this.serializeTicket(t));
+  }
+
+  async stats(guestToken: string | undefined) {
+    const guest = this.verifyGuestToken(guestToken);
+    const base = { email: guest.email };
+    const [total, open, inProgress, waiting, resolved, closed] = await Promise.all([
+      this.prisma.guestTicket.count({ where: base }),
+      this.prisma.guestTicket.count({ where: { ...base, status: 'OPEN' } }),
+      this.prisma.guestTicket.count({ where: { ...base, status: 'IN_PROGRESS' } }),
+      this.prisma.guestTicket.count({ where: { ...base, status: 'WAITING_ON_GUEST' } }),
+      this.prisma.guestTicket.count({ where: { ...base, status: 'RESOLVED' } }),
+      this.prisma.guestTicket.count({ where: { ...base, status: 'CLOSED' } }),
+    ]);
+    return { total, open, inProgress, waitingOnGuest: waiting, resolved, closed };
   }
 
   async getTicket(guestToken: string | undefined, id: string) {
@@ -238,7 +253,14 @@ export class GuestTicketsService {
     const ticket = await this.prisma.guestTicket.findFirst({
       where: { id, email: guest.email },
       include: {
-        comments: { orderBy: { createdAt: 'asc' } },
+        comments: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            authorUser: { select: { id: true, fullName: true, email: true } },
+          },
+        },
+        assignedTo: { select: { id: true, fullName: true, email: true } },
+        _count: { select: { comments: true } },
       },
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
@@ -265,30 +287,17 @@ export class GuestTicketsService {
       },
     });
 
+    if (ticket.status === 'RESOLVED' || ticket.status === 'IN_PROGRESS') {
+      await this.prisma.guestTicket.update({
+        where: { id: ticket.id },
+        data: { status: 'WAITING_ON_GUEST' },
+      });
+    }
+
     return this.getTicket(guestToken, id);
   }
 
-  private serializeTicket(ticket: {
-    id: string;
-    ticketNumber: string;
-    email: string;
-    requesterName: string | null;
-    title: string;
-    description: string;
-    status: string;
-    priority: string;
-    createdAt: Date;
-    updatedAt: Date;
-    resolvedAt: Date | null;
-    comments?: Array<{
-      id: string;
-      body: string;
-      authorEmail: string | null;
-      isStaff: boolean;
-      createdAt: Date;
-    }>;
-    _count?: { comments: number };
-  }) {
+  private serializeTicket(ticket: any) {
     return {
       id: ticket.id,
       ticketNumber: ticket.ticketNumber,
@@ -296,16 +305,27 @@ export class GuestTicketsService {
       requesterName: ticket.requesterName,
       title: ticket.title,
       description: ticket.description,
+      category: ticket.category ?? null,
       status: ticket.status,
       priority: ticket.priority,
+      assignedToId: ticket.assignedToId ?? null,
+      assignedTo: ticket.assignedTo
+        ? {
+            id: ticket.assignedTo.id,
+            fullName: ticket.assignedTo.fullName,
+            email: ticket.assignedTo.email,
+          }
+        : null,
       createdAt: ticket.createdAt,
       updatedAt: ticket.updatedAt,
       resolvedAt: ticket.resolvedAt,
       commentCount: ticket._count?.comments ?? ticket.comments?.length ?? 0,
-      comments: ticket.comments?.map((c) => ({
+      comments: ticket.comments?.map((c: any) => ({
         id: c.id,
         body: c.body,
         authorEmail: c.authorEmail,
+        authorName:
+          c.authorUser?.fullName || c.authorEmail || (c.isStaff ? 'Support team' : 'You'),
         isStaff: c.isStaff,
         createdAt: c.createdAt,
       })),

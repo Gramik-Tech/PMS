@@ -30,17 +30,19 @@ export function LoginPage() {
   }
 
   return (
-    <div className="login-page">
+    <div className="login-page sd-login-page">
       <form onSubmit={onSubmit} className="card login-card space-y-4">
         <div>
           <BrandLogo className="shell-logo shell-logo-lg" />
           <div className="text-xs text-[var(--text-muted)] mt-2">
-            Gramik PMS · Projects, tasks, and monitoring
+            Gramik PMS · Tech Team
           </div>
         </div>
         <div>
-          <h1 className="brand-serif text-2xl">Sign in</h1>
-          <p className="text-sm text-[var(--text-muted)] mt-1">Use your PMS account credentials.</p>
+          <h1 className="brand-serif text-2xl">Tech Team Login</h1>
+          <p className="text-sm text-[var(--text-muted)] mt-1">
+            Sign in with your PMS credentials. Guest ticket access stays on the public support desk.
+          </p>
         </div>
         <label className="block space-y-1.5">
           <span className="text-sm font-medium">Email</span>
@@ -65,7 +67,7 @@ export function LoginPage() {
         <button className="btn btn-primary w-full" disabled={submitting}>
           {submitting ? 'Signing in…' : 'Sign in'}
         </button>
-        <Link to="/support" className="block text-center text-sm font-medium text-[var(--accent)]">
+        <Link to="/" className="block text-center text-sm font-medium text-[var(--accent)]">
           Back to support desk
         </Link>
       </form>

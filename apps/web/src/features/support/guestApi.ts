@@ -16,8 +16,11 @@ export type GuestTicket = {
   requesterName: string | null;
   title: string;
   description: string;
+  category: string | null;
   status: GuestTicketStatus;
   priority: GuestTicketPriority;
+  assignedToId?: string | null;
+  assignedTo?: { id: string; fullName: string; email: string } | null;
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
@@ -26,9 +29,19 @@ export type GuestTicket = {
     id: string;
     body: string;
     authorEmail: string | null;
+    authorName?: string;
     isStaff: boolean;
     createdAt: string;
   }>;
+};
+
+export type GuestTicketStats = {
+  total: number;
+  open: number;
+  inProgress: number;
+  waitingOnGuest: number;
+  resolved: number;
+  closed: number;
 };
 
 async function guestFetch<T>(
@@ -89,6 +102,7 @@ export function createGuestTicket(
     title: string;
     description: string;
     requesterName?: string;
+    category?: string;
     priority?: GuestTicketPriority;
   },
 ) {
@@ -103,6 +117,10 @@ export function listGuestTickets(guestToken: string) {
   return guestFetch<GuestTicket[]>('/guest/tickets', { method: 'GET' }, guestToken);
 }
 
+export function guestTicketStats(guestToken: string) {
+  return guestFetch<GuestTicketStats>('/guest/tickets/stats', { method: 'GET' }, guestToken);
+}
+
 export function getGuestTicket(guestToken: string, id: string) {
   return guestFetch<GuestTicket>(`/guest/tickets/${id}`, { method: 'GET' }, guestToken);
 }
@@ -114,3 +132,14 @@ export function addGuestTicketComment(guestToken: string, id: string, body: stri
     guestToken,
   );
 }
+
+export const TICKET_CATEGORIES = [
+  'Application',
+  'Integration',
+  'Infrastructure',
+  'Access',
+  'Bug / Issue',
+  'Feature Request',
+  'General Support',
+  'Other',
+] as const;

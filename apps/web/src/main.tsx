@@ -5,6 +5,7 @@ import { App } from './app/App';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 import { ToastProvider } from './lib/toast';
+import { SupportI18nProvider } from './features/support/supportI18n';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -13,7 +14,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <ThemeProvider>
         <ToastProvider>
           <AuthProvider>
-            <App />
+            <SupportI18nProvider>
+              <App />
+            </SupportI18nProvider>
           </AuthProvider>
         </ToastProvider>
       </ThemeProvider>

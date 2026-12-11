@@ -63,6 +63,16 @@ export class GuestTicketsController {
     );
   }
 
+  @Get('tickets/stats')
+  ticketStats(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-guest-token') guestHeader: string | undefined,
+  ) {
+    return this.guestTickets.stats(
+      extractGuestToken(authorization, guestHeader),
+    );
+  }
+
   @Get('tickets/:id')
   getTicket(
     @Param('id') id: string,

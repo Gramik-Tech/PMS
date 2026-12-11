@@ -16,6 +16,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { MailModule } from './modules/mail/mail.module';
 import { GuestTicketsModule } from './modules/guest-tickets/guest-tickets.module';
+import { SupportTicketsModule } from './modules/support-tickets/support-tickets.module';
 import { KpisModule } from './modules/kpis/kpis.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 
@@ -37,6 +38,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
     DashboardModule,
     ActivityModule,
     GuestTicketsModule,
+    SupportTicketsModule,
     KpisModule,
   ],
   providers: [

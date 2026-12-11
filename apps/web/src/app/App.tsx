@@ -17,6 +17,8 @@ import { ProjectManagersPage } from '../features/managers/ProjectManagersPage';
 import { SupportLandingPage } from '../features/support/SupportLandingPage';
 import { CreateTicketPage } from '../features/support/CreateTicketPage';
 import { OpenTicketsPage } from '../features/support/OpenTicketsPage';
+import { HelpFaqPage } from '../features/support/HelpFaqPage';
+import { StaffSupportPage } from '../features/support/StaffSupportPage';
 
 function Protected({
   children,
@@ -94,6 +96,7 @@ export function App() {
       <Route path="/" element={<PublicHome />} />
       <Route path="/create" element={<CreateTicketPage />} />
       <Route path="/open" element={<OpenTicketsPage />} />
+      <Route path="/help" element={<HelpFaqPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route
         path="/change-password"
@@ -106,6 +109,7 @@ export function App() {
       <Route path="/support" element={<Navigate to="/" replace />} />
       <Route path="/support/create" element={<Navigate to="/create" replace />} />
       <Route path="/support/open" element={<Navigate to="/open" replace />} />
+      <Route path="/support/help" element={<Navigate to="/help" replace />} />
       <Route
         path="/*"
         element={
@@ -124,6 +128,22 @@ export function App() {
                 <Route path="/project-managers" element={<ProjectManagersPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
+                <Route
+                  path="/support-desk"
+                  element={
+                    <RequirePermission permission="tickets.read">
+                      <StaffSupportPage mode="all" />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/support-desk/assigned"
+                  element={
+                    <RequirePermission permission="tickets.read">
+                      <StaffSupportPage mode="assigned" />
+                    </RequirePermission>
+                  }
+                />
                 <Route path="/kpis" element={<KpisPage />} />
                 <Route path="/activity" element={<ActivityPage />} />
                 <Route

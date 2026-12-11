@@ -30,6 +30,9 @@ export const PermissionKey = {
   KPI_WRITE: 'kpi.write',
   KPI_REVIEW: 'kpi.review',
   KPI_CHECKIN: 'kpi.checkin',
+  TICKETS_READ: 'tickets.read',
+  TICKETS_WRITE: 'tickets.write',
+  TICKETS_ASSIGN: 'tickets.assign',
 } as const;
 export type PermissionKey = (typeof PermissionKey)[keyof typeof PermissionKey];
 
@@ -137,6 +140,9 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.KPI_WRITE,
     PermissionKey.KPI_REVIEW,
     PermissionKey.KPI_CHECKIN,
+    PermissionKey.TICKETS_READ,
+    PermissionKey.TICKETS_WRITE,
+    PermissionKey.TICKETS_ASSIGN,
   ],
   [SystemRole.IT_MANAGER]: [
     PermissionKey.TASKS_READ,
@@ -159,6 +165,9 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.KPI_WRITE,
     PermissionKey.KPI_REVIEW,
     PermissionKey.KPI_CHECKIN,
+    PermissionKey.TICKETS_READ,
+    PermissionKey.TICKETS_WRITE,
+    PermissionKey.TICKETS_ASSIGN,
   ],
   // Project managers: assigned projects + shared employee performance dashboard (read-only).
   [SystemRole.PROJECT_MANAGER]: [
@@ -180,6 +189,9 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.KPI_WRITE,
     PermissionKey.KPI_REVIEW,
     PermissionKey.KPI_CHECKIN,
+    PermissionKey.TICKETS_READ,
+    PermissionKey.TICKETS_WRITE,
+    PermissionKey.TICKETS_ASSIGN,
   ],
   [SystemRole.EMPLOYEE]: [
     PermissionKey.TASKS_READ,
@@ -187,5 +199,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.PROJECTS_READ,
     PermissionKey.KPI_READ,
     PermissionKey.KPI_CHECKIN,
+    PermissionKey.TICKETS_READ,
+    PermissionKey.TICKETS_WRITE,
   ],
 };
