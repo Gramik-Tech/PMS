@@ -4,17 +4,55 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { TaskStatus } from '@prisma/client';
+import {
+  GuestTicketStatus,
+  NotificationType,
+  SystemRole,
+  TaskStatus,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import {
   AssignTaskDto,
   CommentTaskDto,
   CreateTaskDto,
+  PlanningQueryDto,
   StatusTaskDto,
   UpdateTaskDto,
 } from './dto/task.dto';
-import { NotificationType } from '@prisma/client';
+import {
+  endOfIstDay,
+  formatIstDate,
+  hoursFromSeconds,
+  mergeOverlapSeconds,
+  sessionOverlapInterval,
+  startOfIstDay,
+} from '../kpis/kpi-dashboard.util';
+
+function formatHms(totalSec: number) {
+  const sec = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+type PlanningItem = {
+  kind: 'TASK' | 'TICKET';
+  id: string;
+  title: string;
+  ticketNumber: string | null;
+  status: string;
+  priority: string;
+  project: string | null;
+  employeeId: string;
+  employeeName: string;
+  lockTimeSec: number;
+  lockTimeHours: number;
+  lockTimeLabel: string;
+  isTimerActive: boolean;
+  timerStartedAt: string | null;
+};
 
 @Injectable()
 export class TasksService {
@@ -37,17 +75,23 @@ export class TasksService {
     workSessions: { orderBy: { startedAt: 'desc' as const }, take: 20 },
   };
 
+  private isElevated(user: AuthUser) {
+    return user.roles.some((r) =>
+      ['SUPER_ADMIN', 'ADMIN', 'IT_MANAGER', 'PROJECT_MANAGER', 'TEAM_LEADER'].includes(r),
+    );
+  }
+
+  private isEmployeeOnly(user: AuthUser) {
+    return user.roles.includes('EMPLOYEE') && !this.isElevated(user);
+  }
+
   async list(user: AuthUser, query: {
     status?: TaskStatus;
     projectId?: string;
     search?: string;
     assigneeId?: string;
   }) {
-    const isEmployeeOnly =
-      user.roles.includes('EMPLOYEE') &&
-      !user.roles.some((r) =>
-        ['SUPER_ADMIN', 'ADMIN', 'IT_MANAGER', 'PROJECT_MANAGER', 'TEAM_LEADER'].includes(r),
-      );
+    const isEmployeeOnly = this.isEmployeeOnly(user);
 
     return this.prisma.itTask.findMany({
       where: {
@@ -70,6 +114,405 @@ export class TasksService {
     });
   }
 
+  /**
+   * Day-wise task planning: IT tasks + support tickets with total lock (timer) time.
+   * Default date = today (IST). Optional employee filter.
+   */
+  async planning(user: AuthUser, query: PlanningQueryDto) {
+    const elevated = this.isElevated(user);
+    const selfOnly = this.isEmployeeOnly(user);
+    if (selfOnly && !user.employeeId) {
+      throw new ForbiddenException('Employee profile required');
+    }
+
+    const employeeId = selfOnly
+      ? user.employeeId!
+      : query.employeeId || undefined;
+
+    const dateStr =
+      query.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date)
+        ? query.date
+        : formatIstDate(new Date());
+    const from = startOfIstDay(dateStr);
+    const to = endOfIstDay(dateStr);
+    const now = new Date();
+    const isToday = dateStr === formatIstDate(now);
+
+    const sessionEmpFilter = employeeId ? { employeeId } : {};
+
+    const [taskSessions, ticketSessions, employees] = await Promise.all([
+      this.prisma.itTaskWorkSession.findMany({
+        where: {
+          ...sessionEmpFilter,
+          startedAt: { lte: to },
+          OR: [{ endedAt: { gte: from } }, { endedAt: null }, { isActive: true }],
+          task: { deletedAt: null },
+        },
+        include: {
+          task: {
+            select: {
+              id: true,
+              title: true,
+              status: true,
+              priority: true,
+              project: { select: { name: true } },
+            },
+          },
+          employee: {
+            select: {
+              id: true,
+              user: { select: { fullName: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.guestTicketWorkSession.findMany({
+        where: {
+          ...sessionEmpFilter,
+          startedAt: { lte: to },
+          OR: [{ endedAt: { gte: from } }, { endedAt: null }, { isActive: true }],
+        },
+        include: {
+          ticket: {
+            select: {
+              id: true,
+              ticketNumber: true,
+              title: true,
+              status: true,
+              priority: true,
+            },
+          },
+          employee: {
+            select: {
+              id: true,
+              user: { select: { fullName: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.employeeProfile.findMany({
+        where: {
+          deletedAt: null,
+          status: 'ACTIVE',
+          user: {
+            isActive: true,
+            roles: { none: { role: { key: SystemRole.SUPER_ADMIN } } },
+          },
+          ...(selfOnly && user.employeeId ? { id: user.employeeId } : {}),
+        },
+        select: {
+          id: true,
+          employeeCode: true,
+          user: { select: { fullName: true } },
+        },
+        orderBy: { user: { fullName: 'asc' } },
+      }),
+    ]);
+
+    type Acc = {
+      kind: 'TASK' | 'TICKET';
+      id: string;
+      title: string;
+      ticketNumber: string | null;
+      status: string;
+      priority: string;
+      project: string | null;
+      employeeId: string;
+      employeeName: string;
+      intervals: { start: number; end: number }[];
+      isTimerActive: boolean;
+      timerStartedAt: Date | null;
+    };
+
+    const map = new Map<string, Acc>();
+
+    const touch = (
+      key: string,
+      base: Omit<Acc, 'intervals' | 'isTimerActive' | 'timerStartedAt'>,
+      interval: { start: number; end: number } | null,
+      active: boolean,
+      startedAt: Date,
+    ) => {
+      let row = map.get(key);
+      if (!row) {
+        row = {
+          ...base,
+          intervals: [],
+          isTimerActive: false,
+          timerStartedAt: null,
+        };
+        map.set(key, row);
+      }
+      if (interval) row.intervals.push(interval);
+      if (active) {
+        row.isTimerActive = true;
+        if (!row.timerStartedAt || startedAt < row.timerStartedAt) {
+          row.timerStartedAt = startedAt;
+        }
+      }
+    };
+
+    for (const s of taskSessions) {
+      const interval = sessionOverlapInterval(
+        s.startedAt,
+        s.isActive ? null : s.endedAt,
+        from,
+        to,
+        now,
+      );
+      if (!interval && !s.isActive) continue;
+      touch(
+        `TASK:${s.taskId}:${s.employeeId}`,
+        {
+          kind: 'TASK',
+          id: s.task.id,
+          title: s.task.title,
+          ticketNumber: null,
+          status: s.task.status,
+          priority: s.task.priority,
+          project: s.task.project?.name || null,
+          employeeId: s.employee.id,
+          employeeName: s.employee.user.fullName,
+        },
+        interval,
+        s.isActive,
+        s.startedAt,
+      );
+    }
+
+    for (const s of ticketSessions) {
+      const interval = sessionOverlapInterval(
+        s.startedAt,
+        s.isActive ? null : s.endedAt,
+        from,
+        to,
+        now,
+      );
+      if (!interval && !s.isActive) continue;
+      touch(
+        `TICKET:${s.ticketId}:${s.employeeId}`,
+        {
+          kind: 'TICKET',
+          id: s.ticket.id,
+          title: s.ticket.title,
+          ticketNumber: s.ticket.ticketNumber,
+          status: s.ticket.status,
+          priority: s.ticket.priority,
+          project: null,
+          employeeId: s.employee.id,
+          employeeName: s.employee.user.fullName,
+        },
+        interval,
+        s.isActive,
+        s.startedAt,
+      );
+    }
+
+    // For today: also surface open assigned work with 0 lock time (planning).
+    if (isToday) {
+      const openTaskStatuses: TaskStatus[] = [
+        TaskStatus.NEW,
+        TaskStatus.TRIAGED,
+        TaskStatus.ASSIGNED,
+        TaskStatus.IN_PROGRESS,
+        TaskStatus.BLOCKED,
+        TaskStatus.REVIEW,
+      ];
+      const openTicketStatuses: GuestTicketStatus[] = [
+        GuestTicketStatus.OPEN,
+        GuestTicketStatus.IN_PROGRESS,
+        GuestTicketStatus.WAITING_ON_GUEST,
+      ];
+
+      const assigneeProfileFilter = employeeId
+        ? await this.prisma.employeeProfile.findFirst({
+            where: { id: employeeId, deletedAt: null },
+            select: { id: true, userId: true, user: { select: { fullName: true } } },
+          })
+        : null;
+
+      const [openTasks, openTickets] = await Promise.all([
+        this.prisma.itTask.findMany({
+          where: {
+            deletedAt: null,
+            status: { in: openTaskStatuses },
+            assignments: {
+              some: {
+                isPrimary: true,
+                ...(employeeId ? { employeeId } : {}),
+              },
+            },
+          },
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            priority: true,
+            project: { select: { name: true } },
+            assignments: {
+              where: { isPrimary: true, ...(employeeId ? { employeeId } : {}) },
+              take: 1,
+              include: {
+                employee: {
+                  select: { id: true, user: { select: { fullName: true } } },
+                },
+              },
+            },
+          },
+          take: 500,
+        }),
+        this.prisma.guestTicket.findMany({
+          where: {
+            status: { in: openTicketStatuses },
+            assignedToId: employeeId
+              ? assigneeProfileFilter?.userId || '__none__'
+              : { not: null },
+          },
+          select: {
+            id: true,
+            ticketNumber: true,
+            title: true,
+            status: true,
+            priority: true,
+            assignedToId: true,
+          },
+          take: 500,
+        }),
+      ]);
+
+      const assigneeUserIds = [
+        ...new Set(
+          openTickets
+            .map((t) => t.assignedToId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const assigneeProfiles =
+        employeeId && assigneeProfileFilter
+          ? [assigneeProfileFilter]
+          : assigneeUserIds.length
+            ? await this.prisma.employeeProfile.findMany({
+                where: { userId: { in: assigneeUserIds }, deletedAt: null },
+                select: {
+                  id: true,
+                  userId: true,
+                  user: { select: { fullName: true } },
+                },
+              })
+            : [];
+      const profileByUserId = new Map(assigneeProfiles.map((p) => [p.userId, p]));
+
+      for (const t of openTasks) {
+        const emp = t.assignments[0]?.employee;
+        if (!emp) continue;
+        const key = `TASK:${t.id}:${emp.id}`;
+        if (map.has(key)) continue;
+        map.set(key, {
+          kind: 'TASK',
+          id: t.id,
+          title: t.title,
+          ticketNumber: null,
+          status: t.status,
+          priority: t.priority,
+          project: t.project?.name || null,
+          employeeId: emp.id,
+          employeeName: emp.user.fullName,
+          intervals: [],
+          isTimerActive: false,
+          timerStartedAt: null,
+        });
+      }
+
+      for (const t of openTickets) {
+        const emp = t.assignedToId ? profileByUserId.get(t.assignedToId) : undefined;
+        if (!emp) continue;
+        const key = `TICKET:${t.id}:${emp.id}`;
+        if (map.has(key)) continue;
+        map.set(key, {
+          kind: 'TICKET',
+          id: t.id,
+          title: t.title,
+          ticketNumber: t.ticketNumber,
+          status: t.status,
+          priority: t.priority,
+          project: null,
+          employeeId: emp.id,
+          employeeName: emp.user.fullName,
+          intervals: [],
+          isTimerActive: false,
+          timerStartedAt: null,
+        });
+      }
+    }
+
+    const items: PlanningItem[] = [...map.values()]
+      .map((row) => {
+        const lockTimeSec = mergeOverlapSeconds(row.intervals);
+        return {
+          kind: row.kind,
+          id: row.id,
+          title: row.title,
+          ticketNumber: row.ticketNumber,
+          status: row.status,
+          priority: row.priority,
+          project: row.project,
+          employeeId: row.employeeId,
+          employeeName: row.employeeName,
+          lockTimeSec,
+          lockTimeHours: hoursFromSeconds(lockTimeSec) || 0,
+          lockTimeLabel: formatHms(lockTimeSec),
+          isTimerActive: row.isTimerActive,
+          timerStartedAt: row.timerStartedAt?.toISOString() || null,
+        };
+      })
+      .sort((a, b) => {
+        if (a.isTimerActive !== b.isTimerActive) return a.isTimerActive ? -1 : 1;
+        if (b.lockTimeSec !== a.lockTimeSec) return b.lockTimeSec - a.lockTimeSec;
+        return a.employeeName.localeCompare(b.employeeName) || a.title.localeCompare(b.title);
+      });
+
+    // Employees without elevated access shouldn't see the full filter list.
+    const employeeOptions = elevated
+      ? employees.map((e) => ({
+          id: e.id,
+          name: e.user.fullName,
+          employeeCode: e.employeeCode,
+        }))
+      : employees
+          .filter((e) => e.id === user.employeeId)
+          .map((e) => ({
+            id: e.id,
+            name: e.user.fullName,
+            employeeCode: e.employeeCode,
+          }));
+
+    const totalLockSec = items.reduce((s, i) => s + i.lockTimeSec, 0);
+    const byEmp = new Map<string, number>();
+    for (const i of items) {
+      byEmp.set(i.employeeId, (byEmp.get(i.employeeId) || 0) + i.lockTimeSec);
+    }
+
+    return {
+      generatedAt: now.toISOString(),
+      selfOnly,
+      lockedEmployeeId: selfOnly ? user.employeeId : null,
+      date: dateStr,
+      range: { from: from.toISOString(), to: to.toISOString(), label: dateStr },
+      summary: {
+        totalItems: items.length,
+        taskCount: items.filter((i) => i.kind === 'TASK').length,
+        ticketCount: items.filter((i) => i.kind === 'TICKET').length,
+        totalLockSec,
+        totalLockLabel: formatHms(totalLockSec),
+        totalLockHours: hoursFromSeconds(totalLockSec) || 0,
+        activeTimers: items.filter((i) => i.isTimerActive).length,
+        employeeCount: byEmp.size,
+      },
+      employees: employeeOptions,
+      items,
+    };
+  }
+
   async get(id: string, user: AuthUser) {
     const task = await this.prisma.itTask.findFirst({
       where: { id, deletedAt: null },
@@ -81,9 +524,7 @@ export class TasksService {
   }
 
   async create(dto: CreateTaskDto, user: AuthUser) {
-    const elevated = user.roles.some((r) =>
-      ['SUPER_ADMIN', 'ADMIN', 'IT_MANAGER', 'PROJECT_MANAGER', 'TEAM_LEADER'].includes(r),
-    );
+    const elevated = this.isElevated(user);
     // Employees create tasks for themselves unless an elevated role assigns someone else.
     const assigneeId = dto.assigneeId || (!elevated ? user.employeeId || undefined : undefined);
     const status = assigneeId ? TaskStatus.ASSIGNED : TaskStatus.NEW;
@@ -293,10 +734,7 @@ export class TasksService {
     task: { assignments: { employeeId: string }[]; createdById: string },
     user: AuthUser,
   ) {
-    const elevated = user.roles.some((r) =>
-      ['SUPER_ADMIN', 'ADMIN', 'IT_MANAGER', 'PROJECT_MANAGER', 'TEAM_LEADER'].includes(r),
-    );
-    if (elevated) return;
+    if (this.isElevated(user)) return;
     if (task.createdById === user.userId) return;
     if (user.employeeId && task.assignments.some((a) => a.employeeId === user.employeeId)) {
       return;

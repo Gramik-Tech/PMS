@@ -14,6 +14,7 @@ import {
   AssignTaskDto,
   CommentTaskDto,
   CreateTaskDto,
+  PlanningQueryDto,
   StatusTaskDto,
   UpdateTaskDto,
 } from './dto/task.dto';
@@ -36,6 +37,13 @@ export class TasksController {
     @Query('assigneeId') assigneeId?: string,
   ) {
     return this.tasks.list(user, { status, projectId, search, assigneeId });
+  }
+
+  /** Unified day plan: IT tasks + support tickets with lock time. */
+  @Get('planning')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  planning(@CurrentUser() user: AuthUser, @Query() query: PlanningQueryDto) {
+    return this.tasks.planning(user, query);
   }
 
   @Post()

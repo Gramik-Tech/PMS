@@ -116,3 +116,14 @@ export class CommentTaskDto {
   @MinLength(1)
   body!: string;
 }
+
+export class PlanningQueryDto {
+  /** YYYY-MM-DD in IST. Defaults to today. */
+  @IsOptional()
+  @IsString()
+  date?: string;
+
+  @IsOptional()
+  @IsString()
+  employeeId?: string;
+}

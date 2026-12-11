@@ -37,6 +37,43 @@ type Task = {
 
 type Project = { id: string; name: string };
 
+type PlanningItem = {
+  kind: 'TASK' | 'TICKET';
+  id: string;
+  title: string;
+  ticketNumber: string | null;
+  status: string;
+  priority: string;
+  project: string | null;
+  employeeId: string;
+  employeeName: string;
+  lockTimeSec: number;
+  lockTimeHours: number;
+  lockTimeLabel: string;
+  isTimerActive: boolean;
+  timerStartedAt: string | null;
+};
+
+type PlanningResponse = {
+  generatedAt: string;
+  selfOnly: boolean;
+  lockedEmployeeId: string | null;
+  date: string;
+  range: { from: string; to: string; label: string };
+  summary: {
+    totalItems: number;
+    taskCount: number;
+    ticketCount: number;
+    totalLockSec: number;
+    totalLockLabel: string;
+    totalLockHours: number;
+    activeTimers: number;
+    employeeCount: number;
+  };
+  employees: { id: string; name: string; employeeCode: string }[];
+  items: PlanningItem[];
+};
+
 const columns: TaskStatus[] = [
   'NEW',
   'TRIAGED',
@@ -46,6 +83,15 @@ const columns: TaskStatus[] = [
   'REVIEW',
   'COMPLETED',
 ];
+
+function todayIst(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
 
 function formatHms(totalSec: number) {
   const sec = Math.max(0, Math.floor(totalSec));
@@ -72,17 +118,24 @@ function liveElapsedSec(task: Task, nowMs: number) {
   if (!active) return Math.round((task.actualHours || 0) * 3600);
   const base = active.durationSec || 0;
   const running = Math.max(0, Math.floor((nowMs - new Date(active.startedAt).getTime()) / 1000));
-  // actualHours already includes completed sessions; add current open session running time
   const completedSec = Math.round((task.actualHours || 0) * 3600);
   return completedSec + base + running;
 }
 
+function liveLockSec(item: PlanningItem, nowMs: number, generatedAtMs?: number) {
+  if (!item.isTimerActive) return item.lockTimeSec;
+  const sinceGen = generatedAtMs
+    ? Math.max(0, Math.floor((nowMs - generatedAtMs) / 1000))
+    : 0;
+  return item.lockTimeSec + sinceGen;
+}
+
 export function TasksPage() {
   const { push } = useToast();
-  const { isEmployeeOnly } = useAuth();
+  const { isEmployeeOnly, user } = useAuth();
+  const [view, setView] = useState<'planning' | 'kanban' | 'list'>('planning');
   const [items, setItems] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [view, setView] = useState<'kanban' | 'list'>(isEmployeeOnly ? 'list' : 'kanban');
   const [search, setSearch] = useState('');
   const [now, setNow] = useState(Date.now());
   const [form, setForm] = useState({
@@ -92,7 +145,34 @@ export function TasksPage() {
     projectId: '',
   });
 
-  async function load() {
+  const [planDate, setPlanDate] = useState(todayIst);
+  const [planEmployeeId, setPlanEmployeeId] = useState('');
+  const [planning, setPlanning] = useState<PlanningResponse | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
+
+  async function loadPlanning() {
+    setPlanLoading(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('date', planDate || todayIst());
+      if (planEmployeeId) params.set('employeeId', planEmployeeId);
+      const data = await api<PlanningResponse>(`/it/tasks/planning?${params}`);
+      setPlanning(data);
+      if (
+        data.selfOnly &&
+        data.lockedEmployeeId &&
+        planEmployeeId !== data.lockedEmployeeId
+      ) {
+        setPlanEmployeeId(data.lockedEmployeeId);
+      }
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed to load planning');
+    } finally {
+      setPlanLoading(false);
+    }
+  }
+
+  async function loadWorkflow() {
     const q = search ? `?search=${encodeURIComponent(search)}` : '';
     const [tasks, projectRows] = await Promise.all([
       api<Task[]>(`/it/tasks${q}`),
@@ -103,13 +183,19 @@ export function TasksPage() {
   }
 
   useEffect(() => {
-    load().catch((e) => push(e.message));
-  }, []);
+    if (view === 'planning') {
+      loadPlanning().catch((e) => push(e.message));
+    } else {
+      loadWorkflow().catch((e) => push(e.message));
+    }
+  }, [view, planDate, planEmployeeId]);
 
-  const hasRunning = useMemo(
-    () => items.some((t) => Boolean(activeSession(t))),
-    [items],
-  );
+  const hasRunning = useMemo(() => {
+    if (view === 'planning') {
+      return Boolean(planning?.items.some((t) => t.isTimerActive));
+    }
+    return items.some((t) => Boolean(activeSession(t)));
+  }, [view, planning, items]);
 
   useEffect(() => {
     if (!hasRunning) return;
@@ -126,6 +212,23 @@ export function TasksPage() {
     return map;
   }, [items]);
 
+  const generatedAtMs = planning ? new Date(planning.generatedAt).getTime() : undefined;
+
+  const empLockTotals = useMemo(() => {
+    if (!planning) return [] as { employeeId: string; name: string; sec: number }[];
+    const map = new Map<string, { employeeId: string; name: string; sec: number }>();
+    for (const row of planning.items) {
+      const cur = map.get(row.employeeId) || {
+        employeeId: row.employeeId,
+        name: row.employeeName,
+        sec: 0,
+      };
+      cur.sec += liveLockSec(row, now, generatedAtMs);
+      map.set(row.employeeId, cur);
+    }
+    return [...map.values()].sort((a, b) => b.sec - a.sec);
+  }, [planning, now, generatedAtMs]);
+
   async function onCreate(e: FormEvent) {
     e.preventDefault();
     try {
@@ -140,7 +243,8 @@ export function TasksPage() {
       });
       push(isEmployeeOnly ? 'Task created and assigned to you' : 'Task created');
       setForm({ title: '', description: '', priority: 'MEDIUM', projectId: '' });
-      await load();
+      if (view === 'planning') await loadPlanning();
+      else await loadWorkflow();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Failed');
     }
@@ -151,7 +255,8 @@ export function TasksPage() {
       await api(`/it/tasks/${id}/timer/start`, { method: 'POST', body: '{}' });
       push('Timer started');
       setNow(Date.now());
-      await load();
+      if (view === 'planning') await loadPlanning();
+      else await loadWorkflow();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Failed');
     }
@@ -162,7 +267,8 @@ export function TasksPage() {
       await api(`/it/tasks/${id}/timer/stop`, { method: 'POST', body: '{}' });
       push('Timer stopped');
       setNow(Date.now());
-      await load();
+      if (view === 'planning') await loadPlanning();
+      else await loadWorkflow();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Failed');
     }
@@ -174,7 +280,7 @@ export function TasksPage() {
         method: 'POST',
         body: JSON.stringify({ status }),
       });
-      await load();
+      await loadWorkflow();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Failed');
     }
@@ -191,237 +297,484 @@ export function TasksPage() {
       });
       push('Task marked done');
       setNow(Date.now());
-      await load();
+      await loadWorkflow();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Failed');
     }
   }
+
+  const totalLiveLock = useMemo(() => {
+    if (!planning) return 0;
+    return planning.items.reduce((s, i) => s + liveLockSec(i, now, generatedAtMs), 0);
+  }, [planning, now, generatedAtMs]);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">
-            {isEmployeeOnly ? 'My Tasks' : 'Tasks'}
+            {view === 'planning'
+              ? isEmployeeOnly
+                ? 'My Task Planning'
+                : 'Task Planning'
+              : isEmployeeOnly
+                ? 'My Tasks'
+                : 'Tasks'}
           </h1>
           <p className="text-[var(--text-muted)] mt-1">
-            {isEmployeeOnly
-              ? 'Create tasks, start/stop the timer, and mark Done when finished.'
-              : 'Workflow, assignment, and actual time tracking.'}
+            {view === 'planning'
+              ? 'Tickets and tasks with total lock time — default today, filter by employee or date.'
+              : isEmployeeOnly
+                ? 'Create tasks, start/stop the timer, and mark Done when finished.'
+                : 'Workflow, assignment, and actual time tracking.'}
           </p>
         </div>
-        {!isEmployeeOnly ? (
-          <div className="flex gap-2">
-            <button
-              className={`btn ${view === 'kanban' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => setView('kanban')}
-            >
-              Kanban
-            </button>
+        <div className="flex gap-2">
+          <button
+            className={`btn ${view === 'planning' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setView('planning')}
+          >
+            Planning
+          </button>
+          {!isEmployeeOnly ? (
+            <>
+              <button
+                className={`btn ${view === 'kanban' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setView('kanban')}
+              >
+                Kanban
+              </button>
+              <button
+                className={`btn ${view === 'list' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setView('list')}
+              >
+                List
+              </button>
+            </>
+          ) : (
             <button
               className={`btn ${view === 'list' ? 'btn-primary' : 'btn-ghost'}`}
               onClick={() => setView('list')}
             >
-              List
+              My Tasks
             </button>
-          </div>
-        ) : null}
-      </div>
-
-      <form onSubmit={onCreate} className="card p-3 flex flex-wrap items-center gap-2">
-        <input
-          className="input flex-1 min-w-[180px]"
-          placeholder="Task title"
-          value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-          required
-        />
-        <input
-          className="input flex-1 min-w-[180px]"
-          placeholder="Description"
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-        />
-        <select
-          className="input flex-1 min-w-[160px]"
-          value={form.projectId}
-          onChange={(e) => setForm({ ...form, projectId: e.target.value })}
-        >
-          <option value="">Select project</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <button className="btn btn-primary shrink-0">Create task</button>
-      </form>
-
-      {!isEmployeeOnly ? (
-        <div className="toolbar">
-          <input
-            className="input"
-            placeholder="Search tasks"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <button className="btn btn-ghost" onClick={() => load().catch((e) => push(e.message))}>
-            Search
-          </button>
-        </div>
-      ) : null}
-
-      {view === 'list' || isEmployeeOnly ? (
-        <div className="card table-card">
-          {items.length === 0 ? (
-            <div className="empty-state">
-              <strong>No tasks yet</strong>
-              Create a task to start tracking work.
-            </div>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Project</th>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Logged</th>
-                  <th>Live timer</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((t) => {
-                  const running = activeSession(t);
-                  const elapsed = liveElapsedSec(t, now);
-                  const isDone = t.status === 'COMPLETED';
-                  return (
-                    <tr
-                      key={t.id}
-                      style={
-                        running
-                          ? { background: 'color-mix(in srgb, var(--accent-soft) 70%, transparent)' }
-                          : undefined
-                      }
-                    >
-                      <td>{t.title}</td>
-                      <td>{t.project?.name || '—'}</td>
-                      <td className="whitespace-nowrap">{formatTaskDate(t.createdAt)}</td>
-                      <td>
-                        <span className="badge">{t.status}</span>
-                      </td>
-                      <td>
-                        {t.actualHours ?? 0}h
-                        {t.estimatedHours != null ? ` / ${t.estimatedHours}h` : ''}
-                      </td>
-                      <td>
-                        <div
-                          className="font-semibold tabular-nums"
-                          style={{
-                            fontVariantNumeric: 'tabular-nums',
-                            color: running ? 'var(--accent)' : 'var(--text)',
-                            fontSize: running ? '1.15rem' : '0.95rem',
-                          }}
-                        >
-                          {formatHms(elapsed)}
-                        </div>
-                        <div className="text-xs text-[var(--text-muted)]">
-                          {running ? 'Running…' : 'Stopped'}
-                        </div>
-                      </td>
-                      <td className="space-x-2">
-                        <button
-                          className="btn btn-primary"
-                          onClick={() => startTimer(t.id)}
-                          disabled={Boolean(running) || isDone}
-                        >
-                          Start
-                        </button>
-                        <button
-                          className="btn btn-ghost"
-                          onClick={() => stopTimer(t.id)}
-                          disabled={!running}
-                        >
-                          Stop
-                        </button>
-                        {!isDone ? (
-                          <button className="btn btn-ghost" onClick={() => markDone(t)}>
-                            Done
-                          </button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
           )}
         </div>
-      ) : (
-        <div className="kanban-board">
-            {columns.map((status) => (
-              <div key={status} className="kanban-col">
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-xs font-semibold tracking-wide uppercase text-[var(--text-muted)]">
-                    {status.replaceAll('_', ' ')}
-                  </h2>
-                  <span className="badge">{byStatus[status].length}</span>
-                </div>
-                <div className="space-y-2">
-                  {byStatus[status].length === 0 ? (
-                    <div className="kanban-empty">No tasks</div>
-                  ) : null}
-                  {byStatus[status].map((t) => {
-                    const running = activeSession(t);
+      </div>
+
+      {view === 'planning' ? (
+        <>
+          <div className="card p-3 space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-xs text-[var(--text-muted)] space-y-1">
+                Date
+                <input
+                  type="date"
+                  className="input"
+                  value={planDate}
+                  onChange={(e) => setPlanDate(e.target.value || todayIst())}
+                />
+              </label>
+              {!planning?.selfOnly ? (
+                <label className="text-xs text-[var(--text-muted)] space-y-1">
+                  Employee
+                  <select
+                    className="input min-w-[200px]"
+                    value={planEmployeeId}
+                    onChange={(e) => setPlanEmployeeId(e.target.value)}
+                  >
+                    <option value="">All Employees</option>
+                    {(planning?.employees || []).map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="text-xs text-[var(--text-muted)] space-y-1">
+                  Employee
+                  <input
+                    className="input min-w-[180px]"
+                    readOnly
+                    disabled
+                    value={
+                      planning?.employees[0]?.name ||
+                      user?.fullName ||
+                      'You'
+                    }
+                  />
+                </label>
+              )}
+              <button
+                className="btn btn-ghost"
+                onClick={() => setPlanDate(todayIst())}
+                type="button"
+              >
+                Today
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => loadPlanning().catch((e) => push(e.message))}
+                disabled={planLoading}
+                type="button"
+              >
+                {planLoading ? 'Loading…' : 'Refresh'}
+              </button>
+            </div>
+            <div className="text-xs text-[var(--text-muted)]">
+              Timezone Asia/Kolkata
+              {planDate === todayIst() ? ' · Default: Today' : ''}
+              {planning
+                ? ` · ${planning.summary.taskCount} tasks · ${planning.summary.ticketCount} tickets · ${planning.summary.activeTimers} live`
+                : ''}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="card p-4">
+              <div className="text-xs text-[var(--text-muted)]">Total lock time</div>
+              <div className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>
+                {formatHms(totalLiveLock)}
+              </div>
+            </div>
+            <div className="card p-4">
+              <div className="text-xs text-[var(--text-muted)]">Items</div>
+              <div className="mt-1 text-2xl font-semibold tabular-nums">
+                {planning?.summary.totalItems ?? 0}
+              </div>
+            </div>
+            <div className="card p-4">
+              <div className="text-xs text-[var(--text-muted)]">Tasks / Tickets</div>
+              <div className="mt-1 text-2xl font-semibold tabular-nums">
+                {planning?.summary.taskCount ?? 0}
+                <span className="text-[var(--text-muted)] text-base font-normal"> / </span>
+                {planning?.summary.ticketCount ?? 0}
+              </div>
+            </div>
+            <div className="card p-4">
+              <div className="text-xs text-[var(--text-muted)]">Employees</div>
+              <div className="mt-1 text-2xl font-semibold tabular-nums">
+                {planning?.summary.employeeCount ?? 0}
+              </div>
+            </div>
+          </div>
+
+          {!planEmployeeId && empLockTotals.length > 1 ? (
+            <div className="card p-3">
+              <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">
+                Lock time by employee
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {empLockTotals.map((e) => (
+                  <button
+                    key={e.employeeId}
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setPlanEmployeeId(e.employeeId)}
+                    title="Filter to this employee"
+                  >
+                    {e.name}
+                    <span className="ml-2 tabular-nums font-semibold" style={{ color: 'var(--accent)' }}>
+                      {formatHms(e.sec)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="card table-card">
+            {!planning || planning.items.length === 0 ? (
+              <div className="empty-state">
+                <strong>{planLoading ? 'Loading…' : 'No items for this date'}</strong>
+                {planLoading
+                  ? null
+                  : 'Try another date, clear the employee filter, or create a task.'}
+              </div>
+            ) : (
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Title</th>
+                    <th>Employee</th>
+                    <th>Status</th>
+                    <th>Project</th>
+                    <th>Lock time</th>
+                    <th>Timer</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {planning.items.map((row) => {
+                    const live = liveLockSec(row, now, generatedAtMs);
                     return (
-                      <div
-                        key={t.id}
-                        className="rounded-xl border border-[var(--border)] p-3 bg-[var(--bg-elevated)] shadow-sm"
+                      <tr
+                        key={`${row.kind}:${row.id}:${row.employeeId}`}
+                        style={
+                          row.isTimerActive
+                            ? {
+                                background:
+                                  'color-mix(in srgb, var(--accent-soft) 70%, transparent)',
+                              }
+                            : undefined
+                        }
                       >
-                        <div className="font-medium text-sm">{t.title}</div>
-                        <div className="text-xs text-[var(--text-muted)] mt-1">
-                          {t.assignments[0]?.employee.user.fullName || 'Unassigned'}
-                        </div>
-                        <div
-                          className="mt-2 text-sm font-semibold tabular-nums"
-                          style={{ color: running ? 'var(--accent)' : 'var(--text-muted)' }}
-                        >
-                          {formatHms(liveElapsedSec(t, now))}
-                          {running ? ' • live' : ''}
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          <button
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => startTimer(t.id)}
-                            disabled={Boolean(running)}
-                          >
-                            Start
-                          </button>
-                          <button
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => stopTimer(t.id)}
-                            disabled={!running}
-                          >
-                            Stop
-                          </button>
-                          {status !== 'COMPLETED' ? (
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => moveStatus(t.id, 'COMPLETED')}
-                            >
-                              Complete
-                            </button>
+                        <td>
+                          <span className="badge">{row.kind === 'TICKET' ? 'Ticket' : 'Task'}</span>
+                          {row.ticketNumber ? (
+                            <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
+                              {row.ticketNumber}
+                            </div>
                           ) : null}
-                        </div>
-                      </div>
+                        </td>
+                        <td>
+                          <div className="font-medium">{row.title}</div>
+                          <div className="text-xs text-[var(--text-muted)]">{row.priority}</div>
+                        </td>
+                        <td>{row.employeeName}</td>
+                        <td>
+                          <span className="badge">{row.status.replaceAll('_', ' ')}</span>
+                        </td>
+                        <td>{row.project || '—'}</td>
+                        <td>
+                          <div
+                            className="font-semibold tabular-nums"
+                            style={{
+                              fontVariantNumeric: 'tabular-nums',
+                              color: row.isTimerActive ? 'var(--accent)' : 'var(--text)',
+                              fontSize: row.isTimerActive ? '1.1rem' : '0.95rem',
+                            }}
+                          >
+                            {formatHms(live)}
+                          </div>
+                          <div className="text-xs text-[var(--text-muted)]">
+                            {row.lockTimeHours}h on {planning.date}
+                          </div>
+                        </td>
+                        <td>
+                          {row.isTimerActive ? (
+                            <span className="badge" style={{ color: 'var(--accent)' }}>
+                              Locked busy
+                            </span>
+                          ) : (
+                            <span className="text-xs text-[var(--text-muted)]">Stopped</span>
+                          )}
+                        </td>
+                      </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      ) : null}
+
+      {view !== 'planning' ? (
+        <>
+          <form onSubmit={onCreate} className="card p-3 flex flex-wrap items-center gap-2">
+            <input
+              className="input flex-1 min-w-[180px]"
+              placeholder="Task title"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              required
+            />
+            <input
+              className="input flex-1 min-w-[180px]"
+              placeholder="Description"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+            <select
+              className="input flex-1 min-w-[160px]"
+              value={form.projectId}
+              onChange={(e) => setForm({ ...form, projectId: e.target.value })}
+            >
+              <option value="">Select project</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <button className="btn btn-primary shrink-0">Create task</button>
+          </form>
+
+          {!isEmployeeOnly ? (
+            <div className="toolbar">
+              <input
+                className="input"
+                placeholder="Search tasks"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <button
+                className="btn btn-ghost"
+                onClick={() => loadWorkflow().catch((e) => push(e.message))}
+              >
+                Search
+              </button>
+            </div>
+          ) : null}
+
+          {view === 'list' || isEmployeeOnly ? (
+            <div className="card table-card">
+              {items.length === 0 ? (
+                <div className="empty-state">
+                  <strong>No tasks yet</strong>
+                  Create a task to start tracking work.
                 </div>
-              </div>
-            ))}
-        </div>
-      )}
+              ) : (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Title</th>
+                      <th>Project</th>
+                      <th>Date</th>
+                      <th>Status</th>
+                      <th>Logged</th>
+                      <th>Live timer</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((t) => {
+                      const running = activeSession(t);
+                      const elapsed = liveElapsedSec(t, now);
+                      const isDone = t.status === 'COMPLETED';
+                      return (
+                        <tr
+                          key={t.id}
+                          style={
+                            running
+                              ? {
+                                  background:
+                                    'color-mix(in srgb, var(--accent-soft) 70%, transparent)',
+                                }
+                              : undefined
+                          }
+                        >
+                          <td>{t.title}</td>
+                          <td>{t.project?.name || '—'}</td>
+                          <td className="whitespace-nowrap">{formatTaskDate(t.createdAt)}</td>
+                          <td>
+                            <span className="badge">{t.status}</span>
+                          </td>
+                          <td>
+                            {t.actualHours ?? 0}h
+                            {t.estimatedHours != null ? ` / ${t.estimatedHours}h` : ''}
+                          </td>
+                          <td>
+                            <div
+                              className="font-semibold tabular-nums"
+                              style={{
+                                fontVariantNumeric: 'tabular-nums',
+                                color: running ? 'var(--accent)' : 'var(--text)',
+                                fontSize: running ? '1.15rem' : '0.95rem',
+                              }}
+                            >
+                              {formatHms(elapsed)}
+                            </div>
+                            <div className="text-xs text-[var(--text-muted)]">
+                              {running ? 'Running…' : 'Stopped'}
+                            </div>
+                          </td>
+                          <td className="space-x-2">
+                            <button
+                              className="btn btn-primary"
+                              onClick={() => startTimer(t.id)}
+                              disabled={Boolean(running) || isDone}
+                            >
+                              Start
+                            </button>
+                            <button
+                              className="btn btn-ghost"
+                              onClick={() => stopTimer(t.id)}
+                              disabled={!running}
+                            >
+                              Stop
+                            </button>
+                            {!isDone ? (
+                              <button className="btn btn-ghost" onClick={() => markDone(t)}>
+                                Done
+                              </button>
+                            ) : null}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ) : (
+            <div className="kanban-board">
+              {columns.map((status) => (
+                <div key={status} className="kanban-col">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="text-xs font-semibold tracking-wide uppercase text-[var(--text-muted)]">
+                      {status.replaceAll('_', ' ')}
+                    </h2>
+                    <span className="badge">{byStatus[status].length}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {byStatus[status].length === 0 ? (
+                      <div className="kanban-empty">No tasks</div>
+                    ) : null}
+                    {byStatus[status].map((t) => {
+                      const running = activeSession(t);
+                      return (
+                        <div
+                          key={t.id}
+                          className="rounded-xl border border-[var(--border)] p-3 bg-[var(--bg-elevated)] shadow-sm"
+                        >
+                          <div className="font-medium text-sm">{t.title}</div>
+                          <div className="text-xs text-[var(--text-muted)] mt-1">
+                            {t.assignments[0]?.employee.user.fullName || 'Unassigned'}
+                          </div>
+                          <div
+                            className="mt-2 text-sm font-semibold tabular-nums"
+                            style={{ color: running ? 'var(--accent)' : 'var(--text-muted)' }}
+                          >
+                            {formatHms(liveElapsedSec(t, now))}
+                            {running ? ' • live' : ''}
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => startTimer(t.id)}
+                              disabled={Boolean(running)}
+                            >
+                              Start
+                            </button>
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => stopTimer(t.id)}
+                              disabled={!running}
+                            >
+                              Stop
+                            </button>
+                            {status !== 'COMPLETED' ? (
+                              <button
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => moveStatus(t.id, 'COMPLETED')}
+                              >
+                                Complete
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      ) : null}
     </div>
   );
 }
