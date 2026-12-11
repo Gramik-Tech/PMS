@@ -26,6 +26,9 @@ export class DashboardService {
       devices,
       recentActivity,
       taskByStatus,
+      allEmployees,
+      runningAssignments,
+      activeTimers,
     ] = await Promise.all([
       this.prisma.employeeProfile.count({ where: { deletedAt: null } }),
       this.prisma.monitoringDevice.count({
@@ -103,11 +106,76 @@ export class DashboardService {
         where: { deletedAt: null },
         _count: { _all: true },
       }),
+      this.prisma.employeeProfile.findMany({
+        where: { deletedAt: null },
+        select: {
+          id: true,
+          employeeCode: true,
+          designation: true,
+          status: true,
+          user: { select: { fullName: true, email: true, isActive: true } },
+          department: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.itTaskAssignment.findMany({
+        where: {
+          task: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
+        },
+        select: {
+          employeeId: true,
+          task: { select: { id: true, title: true, status: true } },
+        },
+        orderBy: { assignedAt: 'desc' },
+      }),
+      this.prisma.itTaskWorkSession.findMany({
+        where: {
+          isActive: true,
+          task: { deletedAt: null },
+        },
+        select: {
+          employeeId: true,
+          task: { select: { id: true, title: true, status: true } },
+        },
+        orderBy: { startedAt: 'desc' },
+      }),
     ]);
 
     const online =
       activeEmployees + idleEmployees + lockedEmployees + pausedEmployees;
     const offlineEmployees = Math.max(0, totalEmployees - online);
+
+    const runningByEmployee = new Map<
+      string,
+      { id: string; title: string; status: TaskStatus }
+    >();
+    for (const row of runningAssignments) {
+      if (!runningByEmployee.has(row.employeeId)) {
+        runningByEmployee.set(row.employeeId, row.task);
+      }
+    }
+    for (const row of activeTimers) {
+      if (!runningByEmployee.has(row.employeeId)) {
+        runningByEmployee.set(row.employeeId, row.task);
+      }
+    }
+
+    const employeeTaskBoard = allEmployees.map((emp) => {
+      const runningTask = runningByEmployee.get(emp.id) || null;
+      return {
+        id: emp.id,
+        employeeCode: emp.employeeCode,
+        fullName: emp.user.fullName,
+        email: emp.user.email,
+        designation: emp.designation,
+        department: emp.department?.name || null,
+        status: emp.status,
+        isActive: emp.user.isActive,
+        freeFromTask: !runningTask,
+        runningTask,
+      };
+    });
+    const freeFromTaskCount = employeeTaskBoard.filter((e) => e.freeFromTask).length;
 
     return {
       employees: {
@@ -117,6 +185,8 @@ export class DashboardService {
         locked: lockedEmployees,
         paused: pausedEmployees,
         offline: offlineEmployees,
+        freeFromTask: freeFromTaskCount,
+        busyOnTask: Math.max(0, totalEmployees - freeFromTaskCount),
       },
       tasks: {
         total: totalTasks,
@@ -140,6 +210,7 @@ export class DashboardService {
         idleSeconds: recentActivity.reduce((s, r) => s + r.idleSeconds, 0),
         tasksCompleted: recentActivity.reduce((s, r) => s + r.tasksCompleted, 0),
       },
+      employeeTaskBoard,
     };
   }
 

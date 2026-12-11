@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { SystemRole } from '@prisma/client';
+import { SystemRole, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateEmployeeDto, UpdateEmployeeDto } from './dto/employee.dto';
 
@@ -12,8 +12,8 @@ import { CreateEmployeeDto, UpdateEmployeeDto } from './dto/employee.dto';
 export class EmployeesService {
   constructor(private prisma: PrismaService) {}
 
-  list(search?: string) {
-    return this.prisma.employeeProfile.findMany({
+  async list(search?: string) {
+    const employees = await this.prisma.employeeProfile.findMany({
       where: {
         deletedAt: null,
         ...(search
@@ -41,6 +41,57 @@ export class EmployeesService {
         devices: { where: { isRevoked: false } },
       },
       orderBy: { createdAt: 'desc' },
+    });
+
+    const ids = employees.map((e) => e.id);
+    if (!ids.length) return [];
+
+    const [runningAssignments, activeSessions] = await Promise.all([
+      this.prisma.itTaskAssignment.findMany({
+        where: {
+          employeeId: { in: ids },
+          task: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
+        },
+        include: {
+          task: { select: { id: true, title: true, status: true } },
+        },
+        orderBy: { assignedAt: 'desc' },
+      }),
+      this.prisma.itTaskWorkSession.findMany({
+        where: {
+          employeeId: { in: ids },
+          isActive: true,
+          task: { deletedAt: null },
+        },
+        include: {
+          task: { select: { id: true, title: true, status: true } },
+        },
+        orderBy: { startedAt: 'desc' },
+      }),
+    ]);
+
+    const runningByEmployee = new Map<
+      string,
+      { id: string; title: string; status: TaskStatus }
+    >();
+    for (const row of runningAssignments) {
+      if (!runningByEmployee.has(row.employeeId)) {
+        runningByEmployee.set(row.employeeId, row.task);
+      }
+    }
+    for (const row of activeSessions) {
+      if (!runningByEmployee.has(row.employeeId)) {
+        runningByEmployee.set(row.employeeId, row.task);
+      }
+    }
+
+    return employees.map((emp) => {
+      const runningTask = runningByEmployee.get(emp.id) || null;
+      return {
+        ...emp,
+        runningTask,
+        freeFromTask: !runningTask,
+      };
     });
   }
 
