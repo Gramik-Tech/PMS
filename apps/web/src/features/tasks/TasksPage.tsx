@@ -202,22 +202,22 @@ export function TasksPage() {
         ) : null}
       </div>
 
-      <form onSubmit={onCreate} className="card p-4 grid md:grid-cols-5 gap-3">
+      <form onSubmit={onCreate} className="card p-3 flex flex-wrap items-center gap-2">
         <input
-          className="input"
+          className="input flex-1 min-w-[180px]"
           placeholder="Task title"
           value={form.title}
           onChange={(e) => setForm({ ...form, title: e.target.value })}
           required
         />
         <input
-          className="input"
+          className="input flex-1 min-w-[180px]"
           placeholder="Description"
           value={form.description}
           onChange={(e) => setForm({ ...form, description: e.target.value })}
         />
         <select
-          className="input"
+          className="input flex-1 min-w-[160px]"
           value={form.projectId}
           onChange={(e) => setForm({ ...form, projectId: e.target.value })}
         >
@@ -228,13 +228,13 @@ export function TasksPage() {
             </option>
           ))}
         </select>
-        <button className="btn btn-primary md:col-span-2">Create task</button>
+        <button className="btn btn-primary shrink-0">Create task</button>
       </form>
 
       {!isEmployeeOnly ? (
-        <div className="flex gap-2">
+        <div className="toolbar">
           <input
-            className="input max-w-sm"
+            className="input"
             placeholder="Search tasks"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -246,9 +246,12 @@ export function TasksPage() {
       ) : null}
 
       {view === 'list' || isEmployeeOnly ? (
-        <div className="card overflow-hidden">
+        <div className="card table-card">
           {items.length === 0 ? (
-            <div className="p-6 text-[var(--text-muted)]">No tasks yet.</div>
+            <div className="empty-state">
+              <strong>No tasks yet</strong>
+              Create a task to start tracking work.
+            </div>
           ) : (
             <table className="table">
               <thead>
@@ -322,23 +325,25 @@ export function TasksPage() {
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto pb-2">
-          <div className="flex gap-3 min-w-max">
+        <div className="kanban-board">
             {columns.map((status) => (
-              <div key={status} className="w-72 card p-3">
+              <div key={status} className="kanban-col">
                 <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-sm font-semibold">{status.replaceAll('_', ' ')}</h2>
-                  <span className="text-xs text-[var(--text-muted)]">
-                    {byStatus[status].length}
-                  </span>
+                  <h2 className="text-xs font-semibold tracking-wide uppercase text-[var(--text-muted)]">
+                    {status.replaceAll('_', ' ')}
+                  </h2>
+                  <span className="badge">{byStatus[status].length}</span>
                 </div>
                 <div className="space-y-2">
+                  {byStatus[status].length === 0 ? (
+                    <div className="kanban-empty">No tasks</div>
+                  ) : null}
                   {byStatus[status].map((t) => {
                     const running = activeSession(t);
                     return (
                       <div
                         key={t.id}
-                        className="rounded-xl border border-[var(--border)] p-3 bg-[var(--bg)]"
+                        className="rounded-xl border border-[var(--border)] p-3 bg-[var(--bg-elevated)] shadow-sm"
                       >
                         <div className="font-medium text-sm">{t.title}</div>
                         <div className="text-xs text-[var(--text-muted)] mt-1">
@@ -353,16 +358,14 @@ export function TasksPage() {
                         </div>
                         <div className="mt-2 flex flex-wrap gap-1">
                           <button
-                            className="btn btn-ghost"
-                            style={{ padding: '0.25rem 0.5rem', fontSize: 12 }}
+                            className="btn btn-ghost btn-sm"
                             onClick={() => startTimer(t.id)}
                             disabled={Boolean(running)}
                           >
                             Start
                           </button>
                           <button
-                            className="btn btn-ghost"
-                            style={{ padding: '0.25rem 0.5rem', fontSize: 12 }}
+                            className="btn btn-ghost btn-sm"
                             onClick={() => stopTimer(t.id)}
                             disabled={!running}
                           >
@@ -370,8 +373,7 @@ export function TasksPage() {
                           </button>
                           {status !== 'COMPLETED' ? (
                             <button
-                              className="btn btn-ghost"
-                              style={{ padding: '0.25rem 0.5rem', fontSize: 12 }}
+                              className="btn btn-ghost btn-sm"
                               onClick={() => moveStatus(t.id, 'COMPLETED')}
                             >
                               Complete
@@ -384,7 +386,6 @@ export function TasksPage() {
                 </div>
               </div>
             ))}
-          </div>
         </div>
       )}
     </div>

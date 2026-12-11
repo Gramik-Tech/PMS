@@ -44,8 +44,10 @@ header {
 }
 
 .brand-logo {
-  height: 36px;
+  height: 42px;
   width: auto;
+  max-width: 168px;
+  object-fit: contain;
   display: block;
 }
 

@@ -25,6 +25,10 @@ export const PermissionKey = {
   SETTINGS_READ: 'settings.read',
   SETTINGS_WRITE: 'settings.write',
   AUDIT_READ: 'audit.read',
+  KPI_READ: 'kpi.read',
+  KPI_WRITE: 'kpi.write',
+  KPI_REVIEW: 'kpi.review',
+  KPI_CHECKIN: 'kpi.checkin',
 } as const;
 export type PermissionKey = (typeof PermissionKey)[keyof typeof PermissionKey];
 
@@ -132,6 +136,10 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.DEVICES_WRITE,
     PermissionKey.SETTINGS_READ,
     PermissionKey.AUDIT_READ,
+    PermissionKey.KPI_READ,
+    PermissionKey.KPI_WRITE,
+    PermissionKey.KPI_REVIEW,
+    PermissionKey.KPI_CHECKIN,
   ],
   [SystemRole.PROJECT_MANAGER]: [
     PermissionKey.TASKS_READ,
@@ -144,6 +152,10 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.MONITORING_REPORTS,
     PermissionKey.SCREENSHOTS_READ,
     PermissionKey.DEVICES_READ,
+    PermissionKey.KPI_READ,
+    PermissionKey.KPI_WRITE,
+    PermissionKey.KPI_REVIEW,
+    PermissionKey.KPI_CHECKIN,
   ],
   [SystemRole.TEAM_LEADER]: [
     PermissionKey.TASKS_READ,
@@ -154,10 +166,16 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.MONITORING_READ,
     PermissionKey.SCREENSHOTS_READ,
     PermissionKey.DEVICES_READ,
+    PermissionKey.KPI_READ,
+    PermissionKey.KPI_WRITE,
+    PermissionKey.KPI_REVIEW,
+    PermissionKey.KPI_CHECKIN,
   ],
   [SystemRole.EMPLOYEE]: [
     PermissionKey.TASKS_READ,
     PermissionKey.TASKS_WRITE,
     PermissionKey.PROJECTS_READ,
+    PermissionKey.KPI_READ,
+    PermissionKey.KPI_CHECKIN,
   ],
 };

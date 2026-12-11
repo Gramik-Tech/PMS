@@ -163,6 +163,139 @@ async function main() {
     });
   }
 
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const monthEnd = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0, 23, 59, 59, 999);
+  const kpiSeeds = [
+    {
+      code: 'TASK-DONE',
+      name: 'Task completion rate',
+      description: 'Share of assigned tasks completed in the period.',
+      category: 'DELIVERY' as const,
+      unit: 'PERCENT' as const,
+      source: 'TASK_COMPLETION' as const,
+      defaultTarget: 90,
+      weight: 1.4,
+      currentValue: 0,
+    },
+    {
+      code: 'ON-TIME',
+      name: 'On-time delivery',
+      description: 'Completed tasks finished by the due date.',
+      category: 'QUALITY' as const,
+      unit: 'PERCENT' as const,
+      source: 'ON_TIME_DELIVERY' as const,
+      defaultTarget: 85,
+      weight: 1.2,
+      currentValue: 0,
+    },
+    {
+      code: 'FOCUS',
+      name: 'Focused work hours',
+      description: 'Hours logged on tasks during the period.',
+      category: 'PRODUCTIVITY' as const,
+      unit: 'HOURS' as const,
+      source: 'ACTIVE_HOURS' as const,
+      defaultTarget: 140,
+      weight: 1,
+      currentValue: 0,
+    },
+    {
+      code: 'CHECKIN',
+      name: 'Check-in response',
+      description: 'Share of “What are you doing?” prompts answered.',
+      category: 'ATTENDANCE' as const,
+      unit: 'PERCENT' as const,
+      source: 'CHECKIN_RESPONSE' as const,
+      defaultTarget: 90,
+      weight: 0.8,
+      frequency: 'WEEKLY' as const,
+      currentValue: 0,
+    },
+    {
+      code: 'QUALITY',
+      name: 'Work quality score',
+      description: 'Manager-reviewed quality score out of 10.',
+      category: 'QUALITY' as const,
+      unit: 'SCORE' as const,
+      source: 'MANUAL' as const,
+      defaultTarget: 8,
+      weight: 1.3,
+      currentValue: 7,
+    },
+  ];
+
+  const employeeProfile = await prisma.employeeProfile.findUnique({
+    where: { userId: employeeUser.id },
+  });
+
+  for (const item of kpiSeeds) {
+    const kpi = await prisma.kpiDefinition.upsert({
+      where: { code: item.code },
+      create: {
+        code: item.code,
+        name: item.name,
+        description: item.description,
+        category: item.category,
+        unit: item.unit,
+        source: item.source,
+        defaultTarget: item.defaultTarget,
+        weight: item.weight,
+        frequency: item.frequency ?? 'MONTHLY',
+      },
+      update: {
+        name: item.name,
+        description: item.description,
+        isActive: true,
+        deletedAt: null,
+      },
+    });
+
+    if (employeeProfile) {
+      const existing = await prisma.kpiAssignment.findFirst({
+        where: {
+          kpiId: kpi.id,
+          employeeId: employeeProfile.id,
+          periodStart: monthStart,
+        },
+      });
+      if (!existing) {
+        await prisma.kpiAssignment.create({
+          data: {
+            kpiId: kpi.id,
+            employeeId: employeeProfile.id,
+            targetValue: item.defaultTarget,
+            weight: item.weight,
+            currentValue: item.currentValue,
+            score:
+              item.defaultTarget === 0
+                ? 0
+                : Math.max(0, Math.min(100, (item.currentValue / item.defaultTarget) * 100)),
+            periodStart: monthStart,
+            periodEnd: monthEnd,
+          },
+        });
+      }
+    }
+  }
+
+  if (employeeProfile) {
+    const existingCheckIn = await prisma.workCheckIn.findFirst({
+      where: { employeeId: employeeProfile.id, status: 'ANSWERED' },
+    });
+    if (!existingCheckIn) {
+      await prisma.workCheckIn.create({
+        data: {
+          employeeId: employeeProfile.id,
+          question: 'What are you doing?',
+          status: 'ANSWERED',
+          currentWork: 'Reviewing assigned tasks and updating project progress.',
+          answeredAt: new Date(Date.now() - 3 * 60 * 60 * 1000),
+          askedAt: new Date(Date.now() - 3 * 60 * 60 * 1000),
+        },
+      });
+    }
+  }
+
   // eslint-disable-next-line no-console
   console.log(`Seeded super admin: ${email}`);
   // eslint-disable-next-line no-console

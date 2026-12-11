@@ -83,6 +83,54 @@ enum GuestOtpPurpose {
   OPEN_TICKETS
 }
 
+enum KpiCategory {
+  DELIVERY
+  QUALITY
+  PRODUCTIVITY
+  ATTENDANCE
+  COLLABORATION
+  CUSTOM
+}
+
+enum KpiUnit {
+  PERCENT
+  COUNT
+  HOURS
+  SCORE
+  BOOLEAN
+}
+
+enum KpiDirection {
+  HIGHER_BETTER
+  LOWER_BETTER
+}
+
+enum KpiFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+}
+
+enum KpiSource {
+  MANUAL
+  TASK_COMPLETION
+  ON_TIME_DELIVERY
+  ACTIVE_HOURS
+  CHECKIN_RESPONSE
+}
+
+enum KpiAssignmentStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum CheckInStatus {
+  PENDING
+  ANSWERED
+  SKIPPED
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -202,6 +250,8 @@ model EmployeeProfile {
   screenshots      ItScreenshot[]
   agentEvents      MonitoringAgentEvent[]
   dailySummaries   MonitoringDailySummary[]
+  kpiAssignments   KpiAssignment[]
+  checkIns         WorkCheckIn[]
 
   @@index([departmentId])
   @@index([status])
@@ -223,8 +273,9 @@ model Project {
   deletedAt   DateTime?
 
   manager EmployeeProfile? @relation("ProjectManager", fields: [managerId], references: [id])
-  members ProjectMember[]
-  tasks   ItTask[]
+  members  ProjectMember[]
+  tasks    ItTask[]
+  checkIns WorkCheckIn[]
 
   @@index([status])
   @@index([managerId])
@@ -273,6 +324,7 @@ model ItTask {
   workSessions ItTaskWorkSession[]
   statusHistory ItTaskStatusHistory[]
   screenshots ItScreenshot[]
+  checkIns    WorkCheckIn[]
 
   @@index([status])
   @@index([projectId])
@@ -603,6 +655,96 @@ model GuestTicketComment {
   ticket GuestTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([ticketId, createdAt])
+}
+
+model KpiDefinition {
+  id            String       @id @default(cuid())
+  code          String       @unique
+  name          String
+  description   String?
+  category      KpiCategory  @default(CUSTOM)
+  unit          KpiUnit      @default(PERCENT)
+  direction     KpiDirection @default(HIGHER_BETTER)
+  frequency     KpiFrequency @default(MONTHLY)
+  source        KpiSource    @default(MANUAL)
+  defaultTarget Float        @default(100)
+  weight        Float        @default(1)
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  deletedAt     DateTime?
+
+  assignments KpiAssignment[]
+
+  @@index([category])
+  @@index([isActive])
+  @@index([deletedAt])
+}
+
+model KpiAssignment {
+  id           String              @id @default(cuid())
+  kpiId        String
+  employeeId   String
+  targetValue  Float
+  weight       Float               @default(1)
+  currentValue Float               @default(0)
+  score        Float               @default(0)
+  periodStart  DateTime
+  periodEnd    DateTime
+  status       KpiAssignmentStatus @default(ACTIVE)
+  reviewNote   String?
+  reviewedAt   DateTime?
+  reviewedById String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  kpi        KpiDefinition      @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+  employee   EmployeeProfile    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  progress   KpiProgressEntry[]
+  checkIns   WorkCheckIn[]
+
+  @@index([employeeId, status])
+  @@index([kpiId])
+  @@index([periodStart, periodEnd])
+}
+
+model KpiProgressEntry {
+  id           String   @id @default(cuid())
+  assignmentId String
+  value        Float
+  note         String?
+  recordedById String?
+  recordedAt   DateTime @default(now())
+
+  assignment KpiAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, recordedAt])
+}
+
+model WorkCheckIn {
+  id            String        @id @default(cuid())
+  employeeId    String
+  requestedById String?
+  question      String        @default("What are you doing?")
+  status        CheckInStatus @default(PENDING)
+  currentWork   String?
+  projectId     String?
+  taskId        String?
+  assignmentId  String?
+  progressValue Float?
+  blocker       String?
+  askedAt       DateTime      @default(now())
+  answeredAt    DateTime?
+  createdAt     DateTime      @default(now())
+
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  project    Project?        @relation(fields: [projectId], references: [id])
+  task       ItTask?         @relation(fields: [taskId], references: [id])
+  assignment KpiAssignment?  @relation(fields: [assignmentId], references: [id])
+
+  @@index([employeeId, status])
+  @@index([employeeId, askedAt])
+  @@index([status, askedAt])
 }
 
 model GuestEmailOtp {

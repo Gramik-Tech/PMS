@@ -185,13 +185,11 @@ export function ScreenshotsPage() {
 
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
         {empty ? (
-          <div className="card p-6 text-[var(--text-muted)] space-y-2">
-            <div>No screenshots yet.</div>
-            <div>
-              {isEmployeeOnly
-                ? 'Click Capture screenshot (web), share your screen or window, then confirm.'
-                : 'Employees can capture from web (My Screenshots), or use the desktop agent.'}
-            </div>
+          <div className="card empty-state md:col-span-2 xl:col-span-3">
+            <strong>No screenshots yet</strong>
+            {isEmployeeOnly
+              ? 'Click Capture screenshot (web), share your screen or window, then confirm.'
+              : 'Employees can capture from web, or use the desktop agent.'}
           </div>
         ) : isEmployeeOnly ? (
           empItems.map((s) => (

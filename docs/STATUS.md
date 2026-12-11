@@ -38,6 +38,10 @@
 - README with setup, API map, agent build, deployment notes
 - `.env.example` without real infrastructure credentials
 
+### KPI management
+- KPI library, employee assignments, progress, scoring, and manager review
+- Periodic “What are you doing?” check-ins with project, task, and KPI updates
+
 ## Pending / follow-ups
 - Calendar task view polish
 - Task attachment binary upload UI (metadata model exists)

@@ -126,7 +126,7 @@ export function OpenTicketsPage() {
             Enter the 6-digit code sent to <strong className="text-[var(--text)]">{email}</strong>
           </p>
           {devOtp && (
-            <div className="rounded-xl border border-dashed border-[#2f6f57]/40 bg-[#e7f3ee] px-3 py-2 text-sm text-[#134a39]">
+            <div className="rounded-xl border border-dashed border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--text)]">
               Dev OTP: <strong className="tracking-widest">{devOtp}</strong>
             </div>
           )}
@@ -173,14 +173,14 @@ export function OpenTicketsPage() {
                 key={t.id}
                 type="button"
                 onClick={() => openDetail(t.id)}
-                className="w-full text-left card p-4 transition hover:border-[#2f6f57]/35"
+                className="w-full text-left card p-4 transition hover:border-[var(--accent)]/35"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="text-xs font-semibold tracking-wide text-[#2f6f57]">
+                    <div className="text-xs font-semibold tracking-wide text-[var(--accent)]">
                       {t.ticketNumber}
                     </div>
-                    <div className="mt-1 font-semibold text-[#134a39]">{t.title}</div>
+                    <div className="mt-1 font-semibold text-[var(--text)]">{t.title}</div>
                   </div>
                   <span className="badge shrink-0">{statusLabel[t.status] || t.status}</span>
                 </div>
@@ -197,7 +197,7 @@ export function OpenTicketsPage() {
         <div className="space-y-4">
           <button
             type="button"
-            className="text-sm font-semibold text-[#2f6f57]"
+            className="text-sm font-semibold text-[var(--accent)]"
             onClick={() => {
               setActive(null);
               setStep('list');
@@ -207,12 +207,12 @@ export function OpenTicketsPage() {
           </button>
           <div>
             <div className="flex items-center justify-between gap-3">
-              <div className="text-xs font-semibold tracking-wide text-[#2f6f57]">
+              <div className="text-xs font-semibold tracking-wide text-[var(--accent)]">
                 {active.ticketNumber}
               </div>
               <span className="badge">{statusLabel[active.status] || active.status}</span>
             </div>
-            <h2 className="mt-2 text-xl font-bold text-[#134a39]">{active.title}</h2>
+            <h2 className="mt-2 text-xl font-bold text-[var(--text)]">{active.title}</h2>
             <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-[var(--text)]">
               {active.description}
             </p>
@@ -231,7 +231,7 @@ export function OpenTicketsPage() {
                 <div
                   key={c.id}
                   className={`rounded-xl px-3 py-2.5 text-sm ${
-                    c.isStaff ? 'bg-[#e7f3ee]' : 'bg-[var(--bg)] border border-[var(--border)]'
+                    c.isStaff ? 'bg-[var(--accent-soft)]' : 'bg-[var(--bg)] border border-[var(--border)]'
                   }`}
                 >
                   <div className="text-xs font-semibold text-[var(--text-muted)] mb-1">

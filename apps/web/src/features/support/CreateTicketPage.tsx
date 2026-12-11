@@ -107,7 +107,7 @@ export function CreateTicketPage() {
             Enter the 6-digit code sent to <strong className="text-[var(--text)]">{email}</strong>
           </p>
           {devOtp && (
-            <div className="rounded-xl border border-dashed border-[#2f6f57]/40 bg-[#e7f3ee] px-3 py-2 text-sm text-[#134a39]">
+            <div className="rounded-xl border border-dashed border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--text)]">
               Dev OTP: <strong className="tracking-widest">{devOtp}</strong>
             </div>
           )}
@@ -192,7 +192,7 @@ export function CreateTicketPage() {
 
       {step === 'done' && created && (
         <div className="space-y-5 text-center">
-          <div className="mx-auto h-14 w-14 rounded-full bg-[#e7f3ee] text-[#2f6f57] grid place-items-center">
+          <div className="mx-auto h-14 w-14 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] grid place-items-center">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path
                 d="M5 12.5l4.5 4.5L19 7.5"
@@ -204,14 +204,14 @@ export function CreateTicketPage() {
             </svg>
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-[#134a39]">Ticket created</h2>
+            <h2 className="text-2xl font-bold text-[var(--text)]">Ticket created</h2>
             <p className="mt-2 text-sm text-[var(--text-muted)]">
               Save this number to track updates with the same email.
             </p>
           </div>
-          <div className="card px-4 py-5 bg-[#f7fbf9]">
+          <div className="card px-4 py-5 bg-[var(--bg-muted)]">
             <div className="text-xs uppercase tracking-wide text-[var(--text-muted)]">Ticket number</div>
-            <div className="mt-1 text-2xl font-bold tracking-wide text-[#134a39]">
+            <div className="mt-1 text-2xl font-bold tracking-wide text-[var(--text)]">
               {created.ticketNumber}
             </div>
             <div className="mt-3 text-sm font-medium">{created.title}</div>

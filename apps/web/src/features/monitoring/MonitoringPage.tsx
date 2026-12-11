@@ -50,9 +50,12 @@ export function MonitoringPage() {
         </p>
       </div>
 
-      <div className="card overflow-hidden">
+      <div className="card table-card">
         {rows.length === 0 ? (
-          <div className="p-6 text-[var(--text-muted)]">No employee monitoring data yet.</div>
+          <div className="empty-state">
+            <strong>No employee monitoring data yet</strong>
+            Presence appears after employees start work.
+          </div>
         ) : (
           <table className="table">
             <thead>
@@ -64,7 +67,7 @@ export function MonitoringPage() {
                 <th>Current task</th>
                 <th>Last heartbeat</th>
                 <th>Agent</th>
-                <th />
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -77,7 +80,19 @@ export function MonitoringPage() {
                   <td>{r.deviceName || '—'}</td>
                   <td>{r.osName || '—'}</td>
                   <td>
-                    <span className="badge">{r.onBreak ? 'PAUSED' : r.status}</span>
+                    <span
+                      className={`badge ${
+                        r.onBreak
+                          ? 'status-paused'
+                          : r.status === 'OFFLINE'
+                            ? 'status-offline'
+                            : r.status === 'IDLE'
+                              ? 'status-idle'
+                              : ''
+                      }`}
+                    >
+                      {r.onBreak ? 'PAUSED' : r.status}
+                    </span>
                   </td>
                   <td>{r.currentTask || '—'}</td>
                   <td>
@@ -87,7 +102,7 @@ export function MonitoringPage() {
                   </td>
                   <td>{r.agentVersion || '—'}</td>
                   <td>
-                    <button className="btn btn-ghost" onClick={() => openTimeline(r.id)}>
+                    <button className="btn btn-ghost btn-sm" onClick={() => openTimeline(r.id)}>
                       Timeline
                     </button>
                   </td>

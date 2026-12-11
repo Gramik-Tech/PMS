@@ -16,6 +16,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { MailModule } from './modules/mail/mail.module';
 import { GuestTicketsModule } from './modules/guest-tickets/guest-tickets.module';
+import { KpisModule } from './modules/kpis/kpis.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 
 @Module({
@@ -36,6 +37,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
     DashboardModule,
     ActivityModule,
     GuestTicketsModule,
+    KpisModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

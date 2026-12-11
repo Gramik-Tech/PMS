@@ -10,6 +10,7 @@ import { ActivityPage } from '../features/activity/ActivityPage';
 import { MonitoringPage } from '../features/monitoring/MonitoringPage';
 import { ScreenshotsPage } from '../features/monitoring/ScreenshotsPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { KpisPage } from '../features/kpis/KpisPage';
 import { DevicesPage } from '../features/monitoring/DevicesPage';
 import { SupportLandingPage } from '../features/support/SupportLandingPage';
 import { CreateTicketPage } from '../features/support/CreateTicketPage';
@@ -51,6 +52,7 @@ export function App() {
                 <Route path="/employees" element={<EmployeesPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
+                <Route path="/kpis" element={<KpisPage />} />
                 <Route path="/activity" element={<ActivityPage />} />
                 <Route path="/monitoring" element={<MonitoringPage />} />
                 <Route path="/screenshots" element={<ScreenshotsPage />} />

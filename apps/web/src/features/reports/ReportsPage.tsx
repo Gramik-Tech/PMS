@@ -66,7 +66,7 @@ export function ReportsPage() {
             Daily, weekly, and monthly productivity insights.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="toolbar">
           {(['daily', 'weekly', 'monthly'] as const).map((p) => (
             <button
               key={p}
@@ -89,34 +89,35 @@ export function ReportsPage() {
         <div className="text-[var(--text-muted)]">Loading report…</div>
       ) : (
         <>
-          <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">Pending tasks</div>
-              <div className="text-2xl font-semibold mt-1">{data.pendingTasks}</div>
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <div className="card stat-card px-4 py-3.5">
+              <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">Pending tasks</div>
+              <div className="mt-1.5 text-[1.55rem] font-semibold leading-none">{data.pendingTasks}</div>
             </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">Overdue tasks</div>
-              <div className="text-2xl font-semibold mt-1">{data.overdueTasks}</div>
+            <div className="card stat-card px-4 py-3.5">
+              <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">Overdue tasks</div>
+              <div className="mt-1.5 text-[1.55rem] font-semibold leading-none">{data.overdueTasks}</div>
             </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">Screenshots</div>
-              <div className="text-2xl font-semibold mt-1">{data.screenshotCoverage}</div>
+            <div className="card stat-card px-4 py-3.5">
+              <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">Screenshots</div>
+              <div className="mt-1.5 text-[1.55rem] font-semibold leading-none">{data.screenshotCoverage}</div>
             </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">Tasks completed</div>
-              <div className="text-2xl font-semibold mt-1">
+            <div className="card stat-card px-4 py-3.5">
+              <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">Tasks completed</div>
+              <div className="mt-1.5 text-[1.55rem] font-semibold leading-none">
                 {data.teamProductivity.tasksCompleted}
               </div>
             </div>
           </div>
 
-          <div className="card overflow-hidden">
+          <div className="card table-card">
             <div className="px-4 py-3 border-b border-[var(--border)] font-semibold">
               Working hours
             </div>
             {data.workingHours.length === 0 ? (
-              <div className="p-6 text-[var(--text-muted)]">
-                No summary rows yet. Agent activity will populate this.
+              <div className="empty-state">
+                <strong>No summary rows yet</strong>
+                Agent activity will populate working hours.
               </div>
             ) : (
               <table className="table">

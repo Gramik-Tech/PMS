@@ -64,12 +64,15 @@ export function EmployeesPage() {
         </button>
       </div>
 
-      <div className="flex gap-2">
+      <div className="toolbar">
         <input
-          className="input max-w-sm"
+          className="input"
           placeholder="Search name, email, code"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') load().catch((err) => push(err.message));
+          }}
         />
         <button className="btn btn-ghost" onClick={() => load().catch((e) => push(e.message))}>
           Search
@@ -78,9 +81,17 @@ export function EmployeesPage() {
 
       {showForm ? (
         <form onSubmit={onCreate} className="card p-4 grid md:grid-cols-2 gap-3">
-          {(['fullName', 'email', 'employeeCode', 'designation', 'password'] as const).map((key) => (
+          {(
+            [
+              ['fullName', 'Full name'],
+              ['email', 'Email'],
+              ['employeeCode', 'Employee code'],
+              ['designation', 'Designation'],
+              ['password', 'Password'],
+            ] as const
+          ).map(([key, label]) => (
             <label key={key} className="space-y-1">
-              <span className="text-sm capitalize">{key}</span>
+              <span className="text-sm">{label}</span>
               <input
                 className="input"
                 type={key === 'password' ? 'password' : key === 'email' ? 'email' : 'text'}
@@ -96,9 +107,12 @@ export function EmployeesPage() {
         </form>
       ) : null}
 
-      <div className="card overflow-hidden">
+      <div className="card table-card">
         {items.length === 0 ? (
-          <div className="p-6 text-[var(--text-muted)]">No employees found.</div>
+          <div className="empty-state">
+            <strong>No employees found</strong>
+            Add a profile or try a different search.
+          </div>
         ) : (
           <table className="table">
             <thead>
@@ -120,7 +134,7 @@ export function EmployeesPage() {
                   <td>{e.designation || '—'}</td>
                   <td>{e.department?.name || '—'}</td>
                   <td>
-                    <span className="badge">{e.status}</span>
+                    <span className={`badge ${e.status === 'ACTIVE' ? '' : 'status-offline'}`}>{e.status}</span>
                   </td>
                 </tr>
               ))}

@@ -53,10 +53,10 @@ function StatCard({
   hint?: string;
 }) {
   return (
-    <div className="card p-4">
-      <div className="text-xs uppercase tracking-wide text-[var(--text-muted)]">{label}</div>
-      <div className="mt-2 text-2xl font-semibold tabular-nums">{value}</div>
-      {hint ? <div className="text-xs text-[var(--text-muted)] mt-1">{hint}</div> : null}
+    <div className="card stat-card px-4 py-3.5">
+      <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">{label}</div>
+      <div className="mt-1.5 text-[1.35rem] font-semibold leading-none tabular-nums">{value}</div>
+      {hint ? <div className="text-xs text-[var(--text-muted)] mt-1.5">{hint}</div> : null}
     </div>
   );
 }
@@ -211,12 +211,15 @@ export function ActivityPage() {
             )}
           </div>
 
-          <div className="card overflow-hidden">
+          <div className="card table-card">
             <div className="px-4 py-3 border-b border-[var(--border)] font-semibold">
               Task timer sessions
             </div>
             {data.sessions.length === 0 ? (
-              <div className="p-6 text-[var(--text-muted)]">No timer sessions on this date.</div>
+              <div className="empty-state">
+                <strong>No timer sessions on this date</strong>
+                Start a task timer to record sessions.
+              </div>
             ) : (
               <table className="table">
                 <thead>
@@ -251,8 +254,9 @@ export function ActivityPage() {
             <h2 className="font-semibold mb-3">Screenshots</h2>
             <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
               {data.screenshots.length === 0 ? (
-                <div className="card p-6 text-[var(--text-muted)]">
-                  No screenshots for this date.
+                <div className="card empty-state md:col-span-2 xl:col-span-3">
+                  <strong>No screenshots for this date</strong>
+                  Captures from this day will appear here.
                 </div>
               ) : (
                 data.screenshots.map((s) => (

@@ -102,11 +102,18 @@ Agent behavior:
 - `POST /api/v1/auth/refresh`
 - `GET /api/v1/auth/me`
 
-### Employees / Projects / Tasks
+### Employees / Projects / Tasks / KPIs
 - `GET|POST /api/v1/employees`
 - `GET|PUT /api/v1/employees/:id`
 - `GET|POST /api/v1/projects`
 - `PUT /api/v1/projects/:id`
+- `GET|POST /api/v1/kpis/definitions`
+- `GET|POST /api/v1/kpis/assignments`
+- `POST /api/v1/kpis/assignments/:id/progress`
+- `POST /api/v1/kpis/assignments/:id/review`
+- `GET /api/v1/kpis/checkins`
+- `POST /api/v1/kpis/checkins/ask`
+- `POST /api/v1/kpis/checkins/:id/answer`
 - `GET|POST /api/v1/it/tasks`
 - `GET|PUT /api/v1/it/tasks/:id`
 - `POST /api/v1/it/tasks/:id/assign`

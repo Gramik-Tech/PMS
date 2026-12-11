@@ -171,7 +171,7 @@ export function ProjectsPage() {
                     <button
                       key={emp.id}
                       type="button"
-                      className={`btn text-sm ${selected ? 'btn-primary' : 'btn-ghost'}`}
+                      className={`btn chip ${selected ? 'btn-primary' : 'btn-ghost'}`}
                       onClick={() =>
                         setForm({
                           ...form,
@@ -196,10 +196,11 @@ export function ProjectsPage() {
 
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
         {items.length === 0 ? (
-          <div className="card p-6 text-[var(--text-muted)]">
+          <div className="card empty-state md:col-span-2 xl:col-span-3">
+            <strong>{isEmployeeOnly ? 'No projects assigned to you yet' : 'No projects yet'}</strong>
             {isEmployeeOnly
-              ? 'No projects assigned to you yet.'
-              : 'No projects yet.'}
+              ? 'Assigned projects will show up here.'
+              : 'Create a project to start assigning managers and members.'}
           </div>
         ) : (
           items.map((p) => (
@@ -253,7 +254,7 @@ export function ProjectsPage() {
                             <button
                               key={emp.id}
                               type="button"
-                              className={`btn text-sm ${selected ? 'btn-primary' : 'btn-ghost'}`}
+                              className={`btn chip ${selected ? 'btn-primary' : 'btn-ghost'}`}
                               onClick={() =>
                                 setEditMemberIds(toggleMember(editMemberIds, emp.id))
                               }

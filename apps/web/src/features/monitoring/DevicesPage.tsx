@@ -30,9 +30,12 @@ export function DevicesPage() {
         <h1 className="brand-serif text-3xl">Devices</h1>
         <p className="text-[var(--text-muted)] mt-1">Enrolled desktop monitoring agents.</p>
       </div>
-      <div className="card overflow-hidden">
+      <div className="card table-card">
         {items.length === 0 ? (
-          <div className="p-6 text-[var(--text-muted)]">No devices enrolled.</div>
+          <div className="empty-state">
+            <strong>No devices enrolled</strong>
+            Desktop monitoring agents appear here after they enroll.
+          </div>
         ) : (
           <table className="table">
             <thead>

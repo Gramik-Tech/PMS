@@ -1,17 +1,47 @@
 import { NavLink } from 'react-router-dom';
+import { BrandLogo } from './BrandLogo';
+import { CheckInPrompt } from '../features/kpis/CheckInPrompt';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 
 const adminLinks = [
-  { to: '/home', label: 'Dashboard', permission: 'monitoring.read' },
+  { to: '/', label: 'Dashboard', permission: 'monitoring.read' },
   { to: '/employees', label: 'Employees', permission: 'employees.read' },
   { to: '/projects', label: 'Projects', permission: 'projects.read' },
   { to: '/tasks', label: 'Tasks', permission: 'tasks.read' },
+  { to: '/kpis', label: 'KPIs', permission: 'kpi.read' },
   { to: '/monitoring', label: 'Monitoring', permission: 'monitoring.read' },
   { to: '/screenshots', label: 'Screenshots', permission: 'screenshots.read' },
   { to: '/devices', label: 'Devices', permission: 'devices.read' },
   { to: '/reports', label: 'Reports', permission: 'monitoring.reports' },
 ];
+
+const icons: Record<string, string> = {
+  Dashboard: 'M4 13h7V4H4v9zm9 7h7V4h-7v16zM4 20h7v-5H4v5z',
+  Employees: 'M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 20a8 8 0 0 1 16 0',
+  Projects: 'M4 7h16v12H4zM8 7V5h8v2',
+  Tasks: 'M5 7h14M5 12h14M5 17h9',
+  Monitoring: 'M4 12h3l2-5 4 10 2-5h5',
+  Screenshots: 'M5 7h14v10H5zM9 7l1.5-2h3L15 7',
+  Devices: 'M5 6h14v9H5zM9 18h6',
+  Reports: 'M6 18V9m6 9V5m6 13v-6',
+  KPIs: 'M5 19V9m5 10V5m5 14v-7m5 7V8',
+  'My Activity': 'M4 12h3l2-5 4 10 2-5h5',
+};
+
+function NavIcon({ name }: { name: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+      <path
+        d={icons[name] || icons.Dashboard}
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout, hasPermission, primaryRole, isEmployeeOnly } = useAuth();
@@ -27,48 +57,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : []),
   ];
 
+  const initials = (user?.fullName || 'U')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+
   return (
-    <div className="min-h-screen grid lg:grid-cols-[240px_1fr]">
-      <aside className="bg-[var(--bg-sidebar)] text-white px-4 py-5 flex flex-col gap-6">
-        <div className="flex items-center gap-3">
-          <img src={`${import.meta.env.BASE_URL}gramik-logo.png`} alt="Gramik" className="h-9 w-auto brightness-0 invert" />
-          <div>
-            <div className="brand-serif text-xl tracking-tight">Gramik PMS</div>
-            <div className="text-xs text-white/60 mt-0.5">
-              {isEmployeeOnly ? 'Employee Portal' : 'Admin Console'}
-            </div>
+    <div className="min-h-screen lg:grid lg:grid-cols-[232px_1fr]">
+      <aside className="bg-[var(--bg-sidebar)] border-r border-[var(--border)] px-3 py-4 lg:sticky lg:top-0 lg:h-screen flex flex-col gap-4">
+        <div className="px-2">
+          <BrandLogo />
+          <div className="text-[11px] text-[var(--sidebar-muted)] mt-1.5">
+            {isEmployeeOnly ? 'Employee Portal' : 'Admin Console'}
           </div>
         </div>
-        <nav className="flex flex-col gap-1">
+        <nav className="shell-nav flex flex-col gap-1">
           {links.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
-              end={link.to === '/home'}
+              end={link.to === '/'}
               className={({ isActive }) =>
-                `rounded-lg px-3 py-2 text-sm transition ${
+                `rounded-lg px-3 py-2 text-[13px] font-medium transition flex items-center gap-2 ${
                   isActive
-                    ? 'bg-white/12 text-white'
-                    : 'text-white/70 hover:bg-white/8 hover:text-white'
+                    ? 'active-link'
+                    : 'hover:bg-[var(--sidebar-hover)]'
                 }`
               }
             >
+              <NavIcon name={link.label} />
               {link.label}
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto text-xs text-white/50">
+        <div className="mt-auto hidden lg:block px-2 text-[11px] leading-relaxed text-[var(--sidebar-muted)]">
           {isEmployeeOnly
             ? 'Tasks, projects, and your activity on the web. Desktop agent is optional for monitoring.'
             : 'Admin console for projects, monitoring, and screenshots.'}
         </div>
       </aside>
 
-      <div className="min-w-0">
-        <header className="sticky top-0 z-10 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_85%,transparent)] backdrop-blur px-5 py-3 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-sm text-[var(--text-muted)]">{primaryRole.replaceAll('_', ' ')}</div>
-            <div className="font-semibold">{user?.fullName}</div>
+      <div className="min-w-0 bg-[var(--bg)]">
+        <header className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--bg-elevated)] px-4 lg:px-5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-8 w-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] grid place-items-center text-xs font-bold shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <div className="font-semibold truncate">{user?.fullName}</div>
+              <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+                {primaryRole.replaceAll('_', ' ')}
+              </div>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button className="btn btn-ghost" onClick={toggle}>
@@ -79,7 +121,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
-        <main className="p-5 lg:p-7">{children}</main>
+        <main className="p-4 lg:p-5">{children}</main>
+        <CheckInPrompt />
       </div>
     </div>
   );
