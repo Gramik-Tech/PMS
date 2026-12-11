@@ -1,0 +1,165 @@
+import { Injectable } from '@nestjs/common';
+import { PresenceStatus, TaskStatus } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+
+@Injectable()
+export class DashboardService {
+  constructor(private prisma: PrismaService) {}
+
+  async summary() {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const offlineThreshold = new Date(Date.now() - 3 * 60 * 1000);
+
+    const [
+      totalEmployees,
+      activeEmployees,
+      idleEmployees,
+      lockedEmployees,
+      pausedEmployees,
+      totalTasks,
+      pendingTasks,
+      inProgressTasks,
+      completedTasks,
+      overdueTasks,
+      screenshotsToday,
+      devices,
+      recentActivity,
+      taskByStatus,
+    ] = await Promise.all([
+      this.prisma.employeeProfile.count({ where: { deletedAt: null } }),
+      this.prisma.monitoringDevice.count({
+        where: {
+          isRevoked: false,
+          lastPresence: PresenceStatus.ACTIVE,
+          lastHeartbeatAt: { gte: offlineThreshold },
+        },
+      }),
+      this.prisma.monitoringDevice.count({
+        where: {
+          isRevoked: false,
+          lastPresence: PresenceStatus.IDLE,
+          lastHeartbeatAt: { gte: offlineThreshold },
+        },
+      }),
+      this.prisma.monitoringDevice.count({
+        where: {
+          isRevoked: false,
+          lastPresence: PresenceStatus.LOCKED,
+          lastHeartbeatAt: { gte: offlineThreshold },
+        },
+      }),
+      this.prisma.monitoringDevice.count({
+        where: {
+          isRevoked: false,
+          lastPresence: PresenceStatus.PAUSED,
+          lastHeartbeatAt: { gte: offlineThreshold },
+        },
+      }),
+      this.prisma.itTask.count({ where: { deletedAt: null } }),
+      this.prisma.itTask.count({
+        where: {
+          deletedAt: null,
+          status: { in: [TaskStatus.NEW, TaskStatus.TRIAGED, TaskStatus.ASSIGNED] },
+        },
+      }),
+      this.prisma.itTask.count({
+        where: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
+      }),
+      this.prisma.itTask.count({
+        where: { deletedAt: null, status: TaskStatus.COMPLETED },
+      }),
+      this.prisma.itTask.count({
+        where: {
+          deletedAt: null,
+          status: { not: TaskStatus.COMPLETED },
+          dueDate: { lt: new Date() },
+        },
+      }),
+      this.prisma.itScreenshot.count({ where: { capturedAt: { gte: startOfDay } } }),
+      this.prisma.monitoringDevice.findMany({
+        where: { isRevoked: false },
+        select: {
+          id: true,
+          deviceName: true,
+          osName: true,
+          agentVersion: true,
+          lastHeartbeatAt: true,
+          lastPresence: true,
+        },
+        take: 20,
+        orderBy: { lastHeartbeatAt: 'desc' },
+      }),
+      this.prisma.monitoringDailySummary.findMany({
+        where: {
+          summaryDate: {
+            gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+          },
+        },
+        orderBy: { summaryDate: 'asc' },
+      }),
+      this.prisma.itTask.groupBy({
+        by: ['status'],
+        where: { deletedAt: null },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const online =
+      activeEmployees + idleEmployees + lockedEmployees + pausedEmployees;
+    const offlineEmployees = Math.max(0, totalEmployees - online);
+
+    return {
+      employees: {
+        total: totalEmployees,
+        active: activeEmployees,
+        idle: idleEmployees,
+        locked: lockedEmployees,
+        paused: pausedEmployees,
+        offline: offlineEmployees,
+      },
+      tasks: {
+        total: totalTasks,
+        pending: pendingTasks,
+        inProgress: inProgressTasks,
+        completed: completedTasks,
+        overdue: overdueTasks,
+        byStatus: taskByStatus.map((row) => ({
+          status: row.status,
+          count: row._count._all,
+        })),
+      },
+      screenshotsCapturedToday: screenshotsToday,
+      deviceHealth: devices.map((d) => ({
+        ...d,
+        healthy: d.lastHeartbeatAt ? d.lastHeartbeatAt >= offlineThreshold : false,
+      })),
+      employeeActivityChart: this.aggregateActivity(recentActivity),
+      teamProductivitySummary: {
+        activeSeconds: recentActivity.reduce((s, r) => s + r.activeSeconds, 0),
+        idleSeconds: recentActivity.reduce((s, r) => s + r.idleSeconds, 0),
+        tasksCompleted: recentActivity.reduce((s, r) => s + r.tasksCompleted, 0),
+      },
+    };
+  }
+
+  private aggregateActivity(
+    rows: {
+      summaryDate: Date;
+      activeSeconds: number;
+      idleSeconds: number;
+      tasksCompleted: number;
+    }[],
+  ) {
+    const map = new Map<string, { date: string; activeSeconds: number; idleSeconds: number; tasksCompleted: number }>();
+    for (const row of rows) {
+      const date = row.summaryDate.toISOString().slice(0, 10);
+      const cur = map.get(date) || { date, activeSeconds: 0, idleSeconds: 0, tasksCompleted: 0 };
+      cur.activeSeconds += row.activeSeconds;
+      cur.idleSeconds += row.idleSeconds;
+      cur.tasksCompleted += row.tasksCompleted;
+      map.set(date, cur);
+    }
+    return [...map.values()];
+  }
+}

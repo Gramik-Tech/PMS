@@ -1,0 +1,296 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { api } from '../../lib/api';
+import { useToast } from '../../lib/toast';
+import { useAuth } from '../../lib/auth';
+
+type Employee = {
+  id: string;
+  employeeCode: string;
+  user: { fullName: string; email: string };
+};
+
+type ProjectMember = {
+  employeeId: string;
+  employee: { user: { fullName: string } };
+};
+
+type Project = {
+  id: string;
+  name: string;
+  description?: string;
+  status: string;
+  priority: string;
+  progress: number;
+  managerId?: string | null;
+  manager?: { id?: string; user: { fullName: string } } | null;
+  members?: ProjectMember[];
+  _count?: { tasks: number };
+};
+
+export function ProjectsPage() {
+  const { push } = useToast();
+  const { isEmployeeOnly, hasPermission } = useAuth();
+  const [items, setItems] = useState<Project[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    priority: 'MEDIUM',
+    managerId: '',
+    memberIds: [] as string[],
+  });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editManagerId, setEditManagerId] = useState('');
+  const [editMemberIds, setEditMemberIds] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const canWrite = hasPermission('projects.write') && !isEmployeeOnly;
+
+  async function load() {
+    setItems(await api<Project[]>('/projects'));
+  }
+
+  useEffect(() => {
+    load().catch((e) => push(e.message));
+  }, [push]);
+
+  useEffect(() => {
+    if (!canWrite) return;
+    api<Employee[]>('/employees')
+      .then(setEmployees)
+      .catch((e) => push(e.message));
+  }, [canWrite, push]);
+
+  function toggleMember(list: string[], id: string) {
+    return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+  }
+
+  async function onCreate(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await api('/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: form.name,
+          description: form.description,
+          priority: form.priority,
+          status: 'ACTIVE',
+          managerId: form.managerId || undefined,
+          memberIds: form.memberIds,
+        }),
+      });
+      push('Project created');
+      setForm({
+        name: '',
+        description: '',
+        priority: 'MEDIUM',
+        managerId: '',
+        memberIds: [],
+      });
+      await load();
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed');
+    }
+  }
+
+  function openEdit(project: Project) {
+    setEditingId(project.id);
+    setEditManagerId(project.managerId || project.manager?.id || '');
+    setEditMemberIds((project.members || []).map((m) => m.employeeId));
+  }
+
+  async function saveEdit(projectId: string) {
+    setSaving(true);
+    try {
+      await api(`/projects/${projectId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          managerId: editManagerId || null,
+          memberIds: editMemberIds,
+        }),
+      });
+      push('Project team updated');
+      setEditingId(null);
+      await load();
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed to update');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="brand-serif text-3xl">
+          {isEmployeeOnly ? 'My Projects' : 'Projects'}
+        </h1>
+        <p className="text-[var(--text-muted)] mt-1">
+          {isEmployeeOnly
+            ? 'Only projects assigned to you are listed here.'
+            : 'Manager & members come from the Employees list.'}
+        </p>
+      </div>
+
+      {canWrite ? (
+        <form onSubmit={onCreate} className="card p-4 space-y-3">
+          <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <input
+              className="input"
+              placeholder="Project name"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              required
+            />
+            <input
+              className="input"
+              placeholder="Description"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+            <select
+              className="input"
+              value={form.managerId}
+              onChange={(e) => setForm({ ...form, managerId: e.target.value })}
+            >
+              <option value="">Select manager</option>
+              {employees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.user.fullName} ({emp.employeeCode})
+                </option>
+              ))}
+            </select>
+            <button className="btn btn-primary">Create project</button>
+          </div>
+          {employees.length > 0 ? (
+            <div>
+              <div className="text-sm font-medium mb-2">Assign employees (optional)</div>
+              <div className="flex flex-wrap gap-2">
+                {employees.map((emp) => {
+                  const selected = form.memberIds.includes(emp.id);
+                  return (
+                    <button
+                      key={emp.id}
+                      type="button"
+                      className={`btn text-sm ${selected ? 'btn-primary' : 'btn-ghost'}`}
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          memberIds: toggleMember(form.memberIds, emp.id),
+                        })
+                      }
+                    >
+                      {emp.user.fullName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-[var(--text-muted)]">
+              No employees yet. Add people under Employees first — they appear here as
+              manager/member options.
+            </p>
+          )}
+        </form>
+      ) : null}
+
+      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
+        {items.length === 0 ? (
+          <div className="card p-6 text-[var(--text-muted)]">
+            {isEmployeeOnly
+              ? 'No projects assigned to you yet.'
+              : 'No projects yet.'}
+          </div>
+        ) : (
+          items.map((p) => (
+            <div key={p.id} className="card p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="font-semibold text-lg">{p.name}</h2>
+                <span className="badge">{p.status}</span>
+              </div>
+              <p className="text-sm text-[var(--text-muted)] min-h-10">
+                {p.description || 'No description'}
+              </p>
+              <div className="text-sm">Manager: {p.manager?.user.fullName || 'Unassigned'}</div>
+              <div className="text-sm">Tasks: {p._count?.tasks ?? 0}</div>
+              <div className="text-sm">
+                Members:{' '}
+                {(p.members || []).length
+                  ? (p.members || []).map((m) => m.employee.user.fullName).join(', ')
+                  : 'None'}
+              </div>
+              <div className="h-2 rounded-full bg-[var(--border)] overflow-hidden">
+                <div
+                  className="h-full bg-[var(--accent)]"
+                  style={{ width: `${p.progress || 0}%` }}
+                />
+              </div>
+
+              {canWrite ? (
+                editingId === p.id ? (
+                  <div className="pt-2 space-y-3 border-t border-[var(--border)]">
+                    <label className="block space-y-1">
+                      <span className="text-sm font-medium">Manager</span>
+                      <select
+                        className="input"
+                        value={editManagerId}
+                        onChange={(e) => setEditManagerId(e.target.value)}
+                      >
+                        <option value="">Unassigned</option>
+                        {employees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.user.fullName} ({emp.employeeCode})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div>
+                      <div className="text-sm font-medium mb-2">Members</div>
+                      <div className="flex flex-wrap gap-2">
+                        {employees.map((emp) => {
+                          const selected = editMemberIds.includes(emp.id);
+                          return (
+                            <button
+                              key={emp.id}
+                              type="button"
+                              className={`btn text-sm ${selected ? 'btn-primary' : 'btn-ghost'}`}
+                              onClick={() =>
+                                setEditMemberIds(toggleMember(editMemberIds, emp.id))
+                              }
+                            >
+                              {emp.user.fullName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        className="btn btn-primary"
+                        disabled={saving}
+                        onClick={() => void saveEdit(p.id)}
+                      >
+                        {saving ? 'Saving…' : 'Save'}
+                      </button>
+                      <button
+                        className="btn btn-ghost"
+                        onClick={() => setEditingId(null)}
+                        disabled={saving}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button className="btn btn-ghost mt-1" onClick={() => openEdit(p)}>
+                    Assign manager / employees
+                  </button>
+                )
+              ) : null}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

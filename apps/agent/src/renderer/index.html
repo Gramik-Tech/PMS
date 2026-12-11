@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <title>Gramik PMS</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <div class="brand-wrap">
+          <img class="brand-logo" src="./assets/gramik-logo.png" alt="Gramik" />
+          <div>
+            <div class="brand">Gramik PMS</div>
+            <div class="subbrand">Employee desktop app</div>
+          </div>
+        </div>
+        <div id="indicator" class="indicator off">Monitoring off</div>
+      </header>
+
+      <section id="loginView" class="panel">
+        <h1>Employee login</h1>
+        <p class="muted">
+          Tasks, timers, and activity live here. Keystrokes, passwords, clipboard, webcam,
+          and microphone are never collected.
+        </p>
+        <label>
+          Email
+          <input id="email" type="email" autocomplete="username" value="dev2@pms.local" />
+        </label>
+        <label>
+          Password
+          <input
+            id="password"
+            type="password"
+            autocomplete="current-password"
+            value="Employee123!"
+          />
+        </label>
+        <button id="loginBtn">Sign in & pair device</button>
+        <p id="loginError" class="error"></p>
+      </section>
+
+      <section id="policyView" class="panel hidden">
+        <h1>Monitoring policy</h1>
+        <ul>
+          <li>Visible monitoring indicator is always shown</li>
+          <li>Screenshots every 15 minutes during work hours only</li>
+          <li>No capture while the screen is locked</li>
+          <li>No keylogging / clipboard / webcam / mic</li>
+          <li>Idle detection after 5 minutes</li>
+        </ul>
+        <button id="acceptBtn">I acknowledge and accept</button>
+      </section>
+
+      <section id="permissionView" class="panel hidden">
+        <h1>Screenshot permission required</h1>
+        <p class="muted">
+          Dashboard unlock nahi hoga jab tak Gramik PMS ko screenshot / screen capture
+          permission na mile (macOS Screen Recording, Windows screen capture).
+        </p>
+        <p id="permissionMessage" class="error"></p>
+        <button id="permOpenBtn">Open permission settings</button>
+        <button id="permCheckBtn" class="ghost">Check again</button>
+        <button id="permLogoutBtn" class="ghost">Logout</button>
+      </section>
+
+      <section id="mainView" class="hidden">
+        <div class="topbar">
+          <h1 id="hello">Welcome</h1>
+          <button id="logoutBtn" class="ghost narrow">Logout</button>
+        </div>
+
+        <nav class="tabs">
+          <button class="tab active" data-tab="tasks">My Tasks</button>
+          <button class="tab" data-tab="activity">Activity</button>
+          <button class="tab" data-tab="monitor">Monitoring</button>
+        </nav>
+
+        <div id="tab-tasks" class="tab-panel panel">
+          <form id="taskForm" class="task-form">
+            <input id="taskTitle" placeholder="Task title" required />
+            <input id="taskDesc" placeholder="Description" />
+            <select id="taskProject">
+              <option value="">Select project</option>
+            </select>
+            <button type="submit">Create task</button>
+          </form>
+          <p id="taskStatus" class="muted"></p>
+          <div id="taskList" class="task-list"></div>
+        </div>
+
+        <div id="tab-activity" class="tab-panel panel hidden">
+          <div class="row-inline">
+            <label class="inline">
+              Date
+              <input id="activityDate" type="date" />
+            </label>
+            <button id="activityRefresh" class="ghost narrow">Refresh</button>
+          </div>
+          <div id="activityStats" class="stats"></div>
+          <h3>Work sessions</h3>
+          <div id="activitySessions" class="muted">—</div>
+        </div>
+
+        <div id="tab-monitor" class="tab-panel panel hidden">
+          <p class="muted">
+            Monitoring stays visible while you work. Pause only for authorized breaks.
+          </p>
+          <div class="row">
+            <button id="pauseBtn">Pause / Break</button>
+            <button id="resumeBtn">Resume</button>
+          </div>
+          <button id="captureBtn">Capture screenshot now</button>
+          <button id="permBtn" class="ghost">
+            Open Screen Recording settings (allow Gramik PMS)
+          </button>
+          <p id="captureStatus" class="muted">
+            macOS: Privacy &amp; Security → Screen Recording → enable <b>Gramik PMS</b>.
+          </p>
+        </div>
+      </section>
+    </div>
+    <script src="./renderer.js"></script>
+  </body>
+</html>

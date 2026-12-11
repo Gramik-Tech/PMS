@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>com.gramik.pms-api</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/zsh</string>
+      <string>-lc</string>
+      <string>export PATH="$HOME/bin:$HOME/.local/pgsql/bin:$PATH"; export DYLD_LIBRARY_PATH="$HOME/.local/opt/openssl@3/lib"; cd "$HOME/development/Gramik-Live/PMS/apps/api"; exec node dist/src/main</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/gramik/development/Gramik-Live/PMS/apps/api</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/pms-api.launchd.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/pms-api.launchd.err.log</string>
+  </dict>
+</plist>

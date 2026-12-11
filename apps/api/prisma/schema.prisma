@@ -1,0 +1,620 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SystemRole {
+  SUPER_ADMIN
+  ADMIN
+  IT_MANAGER
+  PROJECT_MANAGER
+  TEAM_LEADER
+  EMPLOYEE
+}
+
+enum TaskStatus {
+  NEW
+  TRIAGED
+  ASSIGNED
+  IN_PROGRESS
+  BLOCKED
+  REVIEW
+  COMPLETED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  ON_LEAVE
+}
+
+enum PresenceStatus {
+  ACTIVE
+  IDLE
+  LOCKED
+  OFFLINE
+  PAUSED
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_DUE
+  TASK_OVERDUE
+  SYSTEM
+  MONITORING
+}
+
+enum GuestTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_GUEST
+  RESOLVED
+  CLOSED
+}
+
+enum GuestTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum GuestOtpPurpose {
+  CREATE_TICKET
+  OPEN_TICKETS
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  roles            UserRole[]
+  refreshTokens    RefreshToken[]
+  employeeProfile  EmployeeProfile?
+  createdTasks     ItTask[]                 @relation("TaskCreatedBy")
+  taskComments     ItTaskComment[]
+  taskAssignments  ItTaskAssignment[]       @relation("AssignedBy")
+  auditLogs        AuditLog[]               @relation("AuditActor")
+  notifications    Notification[]
+  policyAcceptances MonitoringPolicyAcceptance[]
+  accessAudits     MonitoringAccessAudit[]
+  devices          MonitoringDevice[]
+
+  @@index([deletedAt])
+}
+
+model Role {
+  id          String     @id @default(cuid())
+  key         SystemRole @unique
+  name        String
+  description String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  permissions RolePermission[]
+  users       UserRole[]
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  employees EmployeeProfile[]
+  tasks     ItTask[]
+}
+
+model EmployeeProfile {
+  id                 String         @id @default(cuid())
+  userId             String         @unique
+  employeeCode       String         @unique
+  departmentId       String?
+  designation        String?
+  reportingManagerId String?
+  joiningDate        DateTime?
+  workSchedule       Json?
+  status             EmployeeStatus @default(ACTIVE)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime?
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department       Department?       @relation(fields: [departmentId], references: [id])
+  reportingManager EmployeeProfile?  @relation("EmployeeManager", fields: [reportingManagerId], references: [id])
+  directReports    EmployeeProfile[] @relation("EmployeeManager")
+  managedProjects  Project[]         @relation("ProjectManager")
+  projectMembers   ProjectMember[]
+  assignments      ItTaskAssignment[]
+  workSessions     ItTaskWorkSession[]
+  devices          MonitoringDevice[]
+  sessions         MonitoringSession[]
+  activitySamples  MonitoringActivitySample[]
+  pauseEvents      MonitoringPauseEvent[]
+  screenshots      ItScreenshot[]
+  agentEvents      MonitoringAgentEvent[]
+  dailySummaries   MonitoringDailySummary[]
+
+  @@index([departmentId])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  managerId   String?
+  startDate   DateTime?
+  endDate     DateTime?
+  priority    TaskPriority  @default(MEDIUM)
+  status      ProjectStatus @default(PLANNING)
+  progress    Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+
+  manager EmployeeProfile? @relation("ProjectManager", fields: [managerId], references: [id])
+  members ProjectMember[]
+  tasks   ItTask[]
+
+  @@index([status])
+  @@index([managerId])
+  @@index([deletedAt])
+}
+
+model ProjectMember {
+  id         String   @id @default(cuid())
+  projectId  String
+  employeeId String
+  role       String?
+  createdAt  DateTime @default(now())
+
+  project  Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, employeeId])
+  @@index([employeeId])
+}
+
+model ItTask {
+  id                   String       @id @default(cuid())
+  title                String
+  description          String?
+  projectId            String?
+  category             String?
+  departmentId         String?
+  createdById          String
+  priority             TaskPriority @default(MEDIUM)
+  startDate            DateTime?
+  dueDate              DateTime?
+  estimatedHours       Float?
+  actualHours          Float        @default(0)
+  status               TaskStatus   @default(NEW)
+  completionPercentage Int          @default(0)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  deletedAt            DateTime?
+
+  project     Project?    @relation(fields: [projectId], references: [id])
+  department  Department? @relation(fields: [departmentId], references: [id])
+  createdBy   User        @relation("TaskCreatedBy", fields: [createdById], references: [id])
+  assignments ItTaskAssignment[]
+  comments    ItTaskComment[]
+  attachments ItTaskAttachment[]
+  workSessions ItTaskWorkSession[]
+  statusHistory ItTaskStatusHistory[]
+  screenshots ItScreenshot[]
+
+  @@index([status])
+  @@index([projectId])
+  @@index([dueDate])
+  @@index([createdById])
+  @@index([deletedAt])
+}
+
+model ItTaskAssignment {
+  id           String   @id @default(cuid())
+  taskId       String
+  employeeId   String
+  assignedById String?
+  isPrimary    Boolean  @default(true)
+  assignedAt   DateTime @default(now())
+
+  task       ItTask           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  employee   EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  assignedBy User?            @relation("AssignedBy", fields: [assignedById], references: [id])
+
+  @@index([taskId])
+  @@index([employeeId])
+}
+
+model ItTaskComment {
+  id        String   @id @default(cuid())
+  taskId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  task   ItTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model ItTaskAttachment {
+  id           String   @id @default(cuid())
+  taskId       String
+  fileName     String
+  contentType  String?
+  sizeBytes    Int?
+  storageKey   String
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  task ItTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model ItTaskWorkSession {
+  id          String    @id @default(cuid())
+  taskId      String
+  employeeId  String
+  startedAt   DateTime
+  endedAt     DateTime?
+  durationSec Int       @default(0)
+  isActive    Boolean   @default(true)
+  note        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  task     ItTask           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  employee EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([employeeId, isActive])
+}
+
+model ItTaskStatusHistory {
+  id         String      @id @default(cuid())
+  taskId     String
+  fromStatus TaskStatus?
+  toStatus   TaskStatus
+  changedById String?
+  note       String?
+  createdAt  DateTime    @default(now())
+
+  task ItTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model MonitoringDevice {
+  id              String    @id @default(cuid())
+  employeeId      String?
+  userId          String?
+  deviceName      String
+  osName          String?
+  osVersion       String?
+  agentVersion    String?
+  deviceFingerprint String  @unique
+  deviceTokenHash String?
+  lastHeartbeatAt DateTime?
+  lastPresence    PresenceStatus @default(OFFLINE)
+  isRevoked       Boolean   @default(false)
+  enrolledAt      DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  employee EmployeeProfile? @relation(fields: [employeeId], references: [id])
+  user     User?            @relation(fields: [userId], references: [id])
+  sessions MonitoringSession[]
+  activitySamples MonitoringActivitySample[]
+  pauseEvents MonitoringPauseEvent[]
+  screenshots ItScreenshot[]
+  agentEvents MonitoringAgentEvent[]
+
+  @@index([employeeId])
+  @@index([lastHeartbeatAt])
+  @@index([isRevoked])
+}
+
+model MonitoringPolicy {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isDefault Boolean  @default(false)
+  config    Json
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  acceptances MonitoringPolicyAcceptance[]
+}
+
+model MonitoringPolicyAcceptance {
+  id         String   @id @default(cuid())
+  policyId   String
+  userId     String
+  acceptedAt DateTime @default(now())
+  policyVersion Int
+  ipAddress  String?
+
+  policy MonitoringPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([policyId, userId, policyVersion])
+  @@index([userId])
+}
+
+model MonitoringSession {
+  id         String    @id @default(cuid())
+  employeeId String
+  deviceId   String
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+  createdAt  DateTime  @default(now())
+
+  employee EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  device   MonitoringDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, startedAt])
+  @@index([deviceId])
+}
+
+model MonitoringActivitySample {
+  id           String         @id @default(cuid())
+  employeeId   String
+  deviceId     String
+  sampledAt    DateTime
+  presence     PresenceStatus
+  currentTaskId String?
+  activeSec    Int            @default(0)
+  idleSec      Int            @default(0)
+  meta         Json?
+  createdAt    DateTime       @default(now())
+
+  employee EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  device   MonitoringDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, sampledAt])
+  @@index([deviceId, sampledAt])
+}
+
+model MonitoringPauseEvent {
+  id         String    @id @default(cuid())
+  employeeId String
+  deviceId   String
+  reason     String?
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+  createdAt  DateTime  @default(now())
+
+  employee EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  device   MonitoringDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, startedAt])
+  @@index([deviceId])
+}
+
+model ItScreenshot {
+  id           String   @id @default(cuid())
+  employeeId   String
+  deviceId     String
+  taskId       String?
+  storageKey   String
+  contentType  String   @default("image/png")
+  sizeBytes    Int?
+  width        Int?
+  height       Int?
+  capturedAt   DateTime
+  createdAt    DateTime @default(now())
+
+  employee EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  device   MonitoringDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  task     ItTask?          @relation(fields: [taskId], references: [id])
+  accessAudits MonitoringAccessAudit[]
+
+  @@index([employeeId, capturedAt])
+  @@index([deviceId, capturedAt])
+  @@index([taskId])
+  @@index([capturedAt])
+}
+
+model MonitoringAgentEvent {
+  id         String   @id @default(cuid())
+  employeeId String
+  deviceId   String
+  eventType  String
+  occurredAt DateTime
+  payload    Json?
+  createdAt  DateTime @default(now())
+
+  employee EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  device   MonitoringDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, occurredAt])
+  @@index([deviceId, occurredAt])
+  @@index([eventType])
+}
+
+model MonitoringAccessAudit {
+  id           String   @id @default(cuid())
+  actorUserId  String
+  screenshotId String?
+  action       String
+  meta         Json?
+  createdAt    DateTime @default(now())
+
+  actor      User          @relation(fields: [actorUserId], references: [id], onDelete: Cascade)
+  screenshot ItScreenshot? @relation(fields: [screenshotId], references: [id])
+
+  @@index([actorUserId, createdAt])
+  @@index([screenshotId])
+}
+
+model MonitoringDailySummary {
+  id              String   @id @default(cuid())
+  employeeId      String
+  summaryDate     DateTime @db.Date
+  activeSeconds   Int      @default(0)
+  idleSeconds     Int      @default(0)
+  pausedSeconds   Int      @default(0)
+  tasksCompleted  Int      @default(0)
+  screenshotsCount Int     @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, summaryDate])
+  @@index([summaryDate])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType @default(SYSTEM)
+  title     String
+  body      String?
+  meta      Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String?
+  entityId   String?
+  meta       Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id])
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model GuestTicket {
+  id          String              @id @default(cuid())
+  ticketNumber String             @unique
+  email       String
+  requesterName String?
+  title       String
+  description String
+  status      GuestTicketStatus   @default(OPEN)
+  priority    GuestTicketPriority @default(MEDIUM)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  resolvedAt  DateTime?
+
+  comments GuestTicketComment[]
+
+  @@index([email, createdAt])
+  @@index([status, createdAt])
+}
+
+model GuestTicketComment {
+  id        String   @id @default(cuid())
+  ticketId  String
+  body      String
+  authorEmail String?
+  isStaff   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  ticket GuestTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+}
+
+model GuestEmailOtp {
+  id        String          @id @default(cuid())
+  email     String
+  purpose   GuestOtpPurpose
+  codeHash  String
+  attempts  Int             @default(0)
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime        @default(now())
+
+  @@index([email, purpose, createdAt])
+  @@index([expiresAt])
+}

@@ -1,0 +1,59 @@
+{
+  "name": "@pms/agent",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json && electron .",
+    "start": "electron .",
+    "pack": "npm run build && node scripts/install-mac.js",
+    "dist:mac": "npm run build && node scripts/install-mac.js",
+    "install:mac": "node scripts/install-mac.js"
+  },
+  "dependencies": {
+    "app-builder-bin": "^5.0.0-alpha.10",
+    "electron-store": "^8.2.0",
+    "screenshot-desktop": "^1.15.0",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "electron": "^35.0.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.3"
+  },
+  "build": {
+    "appId": "com.gramik.pms",
+    "productName": "Gramik PMS",
+    "copyright": "Copyright © Gramik",
+    "electronVersion": "35.7.5",
+    "files": [
+      "dist/**/*",
+      "src/renderer/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "mac": {
+      "category": "public.app-category.business",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSScreenCaptureUsageDescription": "Gramik PMS captures desktop screenshots during scheduled work hours for authorized workplace monitoring.",
+        "CFBundleDisplayName": "Gramik PMS",
+        "CFBundleName": "Gramik PMS"
+      },
+      "target": [
+        "dir"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
+  }
+}

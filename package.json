@@ -1,0 +1,26 @@
+{
+  "name": "pms",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev -w @pms/api",
+    "dev:web": "npm run dev -w @pms/web",
+    "dev:agent": "npm run dev -w @pms/agent",
+    "build": "npm run build -w @pms/shared && npm run build -w @pms/api && npm run build -w @pms/web",
+    "db:migrate": "npm run prisma:migrate -w @pms/api",
+    "db:migrate:dev": "npm run prisma:migrate:dev -w @pms/api",
+    "db:seed": "npm run prisma:seed -w @pms/api",
+    "db:generate": "npm run prisma:generate -w @pms/api",
+    "build:shared": "npm run build -w @pms/shared",
+    "build:api": "npm run build -w @pms/api",
+    "build:web": "npm run build -w @pms/web",
+    "build:agent": "npm run build -w @pms/agent"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
