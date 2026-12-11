@@ -5,8 +5,9 @@ import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 
 const adminLinks = [
-  { to: '/', label: 'Dashboard', permission: 'monitoring.read' },
+  { to: '/home', label: 'Dashboard', permission: 'monitoring.read' },
   { to: '/employees', label: 'Employees', permission: 'employees.read' },
+  { to: '/project-managers', label: 'Project Managers', permission: 'employees.write' },
   { to: '/projects', label: 'Projects', permission: 'projects.read' },
   { to: '/tasks', label: 'Tasks', permission: 'tasks.read' },
   { to: '/kpis', label: 'KPIs', permission: 'kpi.read' },
@@ -26,6 +27,7 @@ const icons: Record<string, string> = {
   Devices: 'M5 6h14v9H5zM9 18h6',
   Reports: 'M6 18V9m6 9V5m6 13v-6',
   KPIs: 'M5 19V9m5 10V5m5 14v-7m5 7V8',
+  'Project Managers': 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 8a7 7 0 0 1 14 0M17 8h4M19 6v4',
   'My Activity': 'M4 12h3l2-5 4 10 2-5h5',
 };
 
@@ -44,7 +46,7 @@ function NavIcon({ name }: { name: string }) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, logout, hasPermission, primaryRole, isEmployeeOnly } = useAuth();
+  const { user, logout, hasPermission, primaryRole, isEmployeeOnly, isProjectManager } = useAuth();
   const { theme, toggle } = useTheme();
 
   const links = [
@@ -64,21 +66,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     .map((part) => part[0]?.toUpperCase())
     .join('');
 
+  const portalLabel = isEmployeeOnly
+    ? 'Employee Portal'
+    : isProjectManager
+      ? 'Manager Portal'
+      : 'Admin Console';
+
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[232px_1fr]">
       <aside className="bg-[var(--bg-sidebar)] border-r border-[var(--border)] px-3 py-4 lg:sticky lg:top-0 lg:h-screen flex flex-col gap-4">
         <div className="px-2">
           <BrandLogo />
-          <div className="text-[11px] text-[var(--sidebar-muted)] mt-1.5">
-            {isEmployeeOnly ? 'Employee Portal' : 'Admin Console'}
-          </div>
+          <div className="text-[11px] text-[var(--sidebar-muted)] mt-1.5">{portalLabel}</div>
         </div>
         <nav className="shell-nav flex flex-col gap-1">
           {links.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
-              end={link.to === '/'}
+              end={link.to === '/home'}
               className={({ isActive }) =>
                 `rounded-lg px-3 py-2 text-[13px] font-medium transition flex items-center gap-2 ${
                   isActive
@@ -95,7 +101,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-auto hidden lg:block px-2 text-[11px] leading-relaxed text-[var(--sidebar-muted)]">
           {isEmployeeOnly
             ? 'Tasks, projects, and your activity on the web. Desktop agent is optional for monitoring.'
-            : 'Admin console for projects, monitoring, and screenshots.'}
+            : isProjectManager
+              ? 'Read-only view of projects assigned to you as manager.'
+              : 'Admin console for projects, monitoring, and screenshots.'}
         </div>
       </aside>
 
