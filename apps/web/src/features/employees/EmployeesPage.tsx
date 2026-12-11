@@ -1,23 +1,22 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
+import {
+  EmployeeTaskRow,
+  EmployeeWorkforceBoard,
+} from '../dashboard/EmployeeWorkforceBoard';
 
-type Employee = {
-  id: string;
-  employeeCode: string;
-  designation?: string;
-  status: string;
-  user: { fullName: string; email: string; isActive: boolean };
-  department?: { name: string } | null;
-  freeFromTask?: boolean;
-  runningTask?: { id: string; title: string; status: string } | null;
+type Workforce = {
+  total: number;
+  freeFromTask: number;
+  busyOnTask: number;
+  employeeTaskBoard: EmployeeTaskRow[];
 };
 
 export function EmployeesPage() {
   const { push } = useToast();
-  const [items, setItems] = useState<Employee[]>([]);
+  const [workforce, setWorkforce] = useState<Workforce | null>(null);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'free' | 'busy'>('all');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
     fullName: '',
@@ -28,23 +27,33 @@ export function EmployeesPage() {
   });
 
   async function load() {
-    const data = await api<Employee[]>(
-      `/employees${search ? `?search=${encodeURIComponent(search)}` : ''}`,
-    );
-    setItems(data);
+    const data = await api<Workforce>('/dashboard/workforce');
+    setWorkforce(data);
   }
 
   useEffect(() => {
     load().catch((e) => push(e.message));
   }, []);
 
-  const freeCount = useMemo(() => items.filter((e) => e.freeFromTask).length, [items]);
-  const busyCount = items.length - freeCount;
-  const visible = useMemo(() => {
-    if (filter === 'free') return items.filter((e) => e.freeFromTask);
-    if (filter === 'busy') return items.filter((e) => !e.freeFromTask);
-    return items;
-  }, [items, filter]);
+  const filteredRows = useMemo(() => {
+    const rows = workforce?.employeeTaskBoard || [];
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (e) =>
+        e.fullName.toLowerCase().includes(q) ||
+        e.email.toLowerCase().includes(q) ||
+        e.employeeCode.toLowerCase().includes(q) ||
+        (e.taskTitle || '').toLowerCase().includes(q) ||
+        (e.projectName || '').toLowerCase().includes(q),
+    );
+  }, [workforce, search]);
+
+  const freeCount = useMemo(
+    () => filteredRows.filter((e) => e.freeFromTask).length,
+    [filteredRows],
+  );
+  const busyCount = filteredRows.length - freeCount;
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -71,7 +80,7 @@ export function EmployeesPage() {
         <div>
           <h1 className="brand-serif text-3xl">Employees</h1>
           <p className="text-[var(--text-muted)] mt-1">
-            All employee data with Free from task status for people without a running task.
+            Name, project, task, completed hours, running timer, and availability.
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
@@ -82,32 +91,13 @@ export function EmployeesPage() {
       <div className="toolbar">
         <input
           className="input"
-          placeholder="Search name, email, code"
+          placeholder="Search name, email, code, project, task"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') load().catch((err) => push(err.message));
-          }}
         />
         <button className="btn btn-ghost" onClick={() => load().catch((e) => push(e.message))}>
-          Search
+          Refresh
         </button>
-        {(
-          [
-            ['all', `All (${items.length})`],
-            ['free', `Free from task (${freeCount})`],
-            ['busy', `Busy (${busyCount})`],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={`btn text-sm ${filter === key ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setFilter(key)}
-          >
-            {label}
-          </button>
-        ))}
       </div>
 
       {showForm ? (
@@ -138,51 +128,15 @@ export function EmployeesPage() {
         </form>
       ) : null}
 
-      <div className="card table-card">
-        {visible.length === 0 ? (
-          <div className="empty-state">
-            <strong>No employees found</strong>
-            Add a profile or try a different search/filter.
-          </div>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Designation</th>
-                <th>Department</th>
-                <th>Status</th>
-                <th>Availability</th>
-                <th>Running task</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((e) => (
-                <tr key={e.id}>
-                  <td>{e.employeeCode}</td>
-                  <td>{e.user.fullName}</td>
-                  <td>{e.user.email}</td>
-                  <td>{e.designation || '—'}</td>
-                  <td>{e.department?.name || '—'}</td>
-                  <td>
-                    <span className={`badge ${e.status === 'ACTIVE' ? '' : 'status-offline'}`}>
-                      {e.status}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`badge ${e.freeFromTask ? 'status-ok' : 'status-review'}`}>
-                      {e.freeFromTask ? 'Free from task' : 'Busy'}
-                    </span>
-                  </td>
-                  <td>{e.runningTask?.title || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {!workforce ? (
+        <div className="text-[var(--text-muted)]">Loading employees…</div>
+      ) : (
+        <EmployeeWorkforceBoard
+          rows={filteredRows}
+          freeFromTask={freeCount}
+          busyOnTask={busyCount}
+        />
+      )}
     </div>
   );
 }

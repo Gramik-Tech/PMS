@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 export type EmployeeTaskRow = {
   id: string;
@@ -10,8 +10,54 @@ export type EmployeeTaskRow = {
   status: string;
   isActive: boolean;
   freeFromTask: boolean;
-  runningTask?: { id: string; title: string; status: string } | null;
+  projectName?: string | null;
+  taskTitle?: string | null;
+  workingHoursCompleted?: number;
+  workingHoursCompletedSec?: number;
+  currentTimerStartedAt?: string | null;
+  runningTask?: {
+    id: string;
+    title: string;
+    status: string;
+    projectName?: string | null;
+  } | null;
 };
+
+function formatDuration(totalSec: number) {
+  const sec = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  return `${m}m ${String(s).padStart(2, '0')}s`;
+}
+
+function formatHours(hours?: number, sec?: number) {
+  if (typeof sec === 'number' && sec > 0) return formatDuration(sec);
+  if (typeof hours === 'number' && hours > 0) {
+    return formatDuration(Math.round(hours * 3600));
+  }
+  return '0m 00s';
+}
+
+function LiveTimer({ startedAt }: { startedAt?: string | null }) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!startedAt) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [startedAt]);
+
+  if (!startedAt) return <span className="text-[var(--text-muted)]">—</span>;
+
+  const elapsedSec = Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 1000));
+  return (
+    <span className="font-semibold tabular-nums text-[var(--accent)]">
+      {formatDuration(elapsedSec)}
+    </span>
+  );
+}
 
 export function EmployeeWorkforceBoard({
   rows,
@@ -67,29 +113,34 @@ export function EmployeeWorkforceBoard({
         <table className="table">
           <thead>
             <tr>
-              <th>Code</th>
               <th>Name</th>
-              <th>Email</th>
-              <th>Designation</th>
-              <th>Department</th>
+              <th>Project</th>
+              <th>Task</th>
+              <th>Working Hours completed</th>
+              <th>Current Running timer</th>
               <th>Availability</th>
-              <th>Running task</th>
             </tr>
           </thead>
           <tbody>
             {filteredEmployees.map((e) => (
               <tr key={e.id}>
-                <td>{e.employeeCode}</td>
-                <td>{e.fullName}</td>
-                <td>{e.email}</td>
-                <td>{e.designation || '—'}</td>
-                <td>{e.department || '—'}</td>
+                <td>
+                  <div className="font-medium">{e.fullName}</div>
+                  <div className="text-xs text-[var(--text-muted)]">{e.employeeCode}</div>
+                </td>
+                <td>{e.projectName || e.runningTask?.projectName || '—'}</td>
+                <td>{e.taskTitle || e.runningTask?.title || '—'}</td>
+                <td>
+                  {formatHours(e.workingHoursCompleted, e.workingHoursCompletedSec)}
+                </td>
+                <td>
+                  <LiveTimer startedAt={e.currentTimerStartedAt} />
+                </td>
                 <td>
                   <span className={`badge ${e.freeFromTask ? 'status-ok' : 'status-review'}`}>
                     {e.freeFromTask ? 'Free from task' : 'Busy'}
                   </span>
                 </td>
-                <td>{e.runningTask?.title || '—'}</td>
               </tr>
             ))}
           </tbody>

@@ -160,59 +160,124 @@ export class DashboardService {
 
   /** Employee-safe board: all non-admin employees + free/busy from running tasks. */
   async workforce() {
-    const [allEmployees, runningAssignments, activeTimers] = await Promise.all([
-      this.prisma.employeeProfile.findMany({
-        where: NON_ADMIN_EMPLOYEE_WHERE,
-        select: {
-          id: true,
-          employeeCode: true,
-          designation: true,
-          status: true,
-          user: { select: { fullName: true, email: true, isActive: true } },
-          department: { select: { name: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      this.prisma.itTaskAssignment.findMany({
-        where: {
-          task: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
-        },
-        select: {
-          employeeId: true,
-          task: { select: { id: true, title: true, status: true } },
-        },
-        orderBy: { assignedAt: 'desc' },
-      }),
-      this.prisma.itTaskWorkSession.findMany({
-        where: {
-          isActive: true,
-          task: { deletedAt: null },
-        },
-        select: {
-          employeeId: true,
-          task: { select: { id: true, title: true, status: true } },
-        },
-        orderBy: { startedAt: 'desc' },
-      }),
-    ]);
+    const allEmployees = await this.prisma.employeeProfile.findMany({
+      where: NON_ADMIN_EMPLOYEE_WHERE,
+      select: {
+        id: true,
+        employeeCode: true,
+        designation: true,
+        status: true,
+        user: { select: { fullName: true, email: true, isActive: true } },
+        department: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
 
-    const runningByEmployee = new Map<
-      string,
-      { id: string; title: string; status: TaskStatus }
-    >();
+    const ids = allEmployees.map((e) => e.id);
+    if (!ids.length) {
+      return { total: 0, freeFromTask: 0, busyOnTask: 0, employeeTaskBoard: [] };
+    }
+
+    const taskSelect = {
+      id: true,
+      title: true,
+      status: true,
+      actualHours: true,
+      project: { select: { id: true, name: true } },
+    } as const;
+
+    const [runningAssignments, activeTimers, completedByEmpTask, totalCompletedByEmp] =
+      await Promise.all([
+        this.prisma.itTaskAssignment.findMany({
+          where: {
+            employeeId: { in: ids },
+            task: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
+          },
+          select: {
+            employeeId: true,
+            task: { select: taskSelect },
+          },
+          orderBy: { assignedAt: 'desc' },
+        }),
+        this.prisma.itTaskWorkSession.findMany({
+          where: {
+            employeeId: { in: ids },
+            isActive: true,
+            task: { deletedAt: null },
+          },
+          select: {
+            employeeId: true,
+            startedAt: true,
+            durationSec: true,
+            taskId: true,
+            task: { select: taskSelect },
+          },
+          orderBy: { startedAt: 'desc' },
+        }),
+        this.prisma.itTaskWorkSession.groupBy({
+          by: ['employeeId', 'taskId'],
+          where: { employeeId: { in: ids }, isActive: false },
+          _sum: { durationSec: true },
+        }),
+        this.prisma.itTaskWorkSession.groupBy({
+          by: ['employeeId'],
+          where: { employeeId: { in: ids }, isActive: false },
+          _sum: { durationSec: true },
+        }),
+      ]);
+
+    type TaskInfo = {
+      id: string;
+      title: string;
+      status: TaskStatus;
+      actualHours: number;
+      project: { id: string; name: string } | null;
+    };
+
+    const assignmentByEmployee = new Map<string, TaskInfo>();
     for (const row of runningAssignments) {
-      if (!runningByEmployee.has(row.employeeId)) {
-        runningByEmployee.set(row.employeeId, row.task);
+      if (!assignmentByEmployee.has(row.employeeId)) {
+        assignmentByEmployee.set(row.employeeId, row.task);
       }
     }
+
+    const timerByEmployee = new Map<
+      string,
+      { startedAt: Date; durationSec: number; task: TaskInfo }
+    >();
     for (const row of activeTimers) {
-      if (!runningByEmployee.has(row.employeeId)) {
-        runningByEmployee.set(row.employeeId, row.task);
+      if (!timerByEmployee.has(row.employeeId)) {
+        timerByEmployee.set(row.employeeId, {
+          startedAt: row.startedAt,
+          durationSec: row.durationSec,
+          task: row.task,
+        });
       }
+    }
+
+    const completedTaskHours = new Map<string, number>();
+    for (const row of completedByEmpTask) {
+      completedTaskHours.set(
+        `${row.employeeId}:${row.taskId}`,
+        row._sum.durationSec || 0,
+      );
+    }
+
+    const completedTotalHours = new Map<string, number>();
+    for (const row of totalCompletedByEmp) {
+      completedTotalHours.set(row.employeeId, row._sum.durationSec || 0);
     }
 
     const employeeTaskBoard = allEmployees.map((emp) => {
-      const runningTask = runningByEmployee.get(emp.id) || null;
+      const timer = timerByEmployee.get(emp.id) || null;
+      const assigned = assignmentByEmployee.get(emp.id) || null;
+      const currentTask = timer?.task || assigned || null;
+      const freeFromTask = !currentTask;
+      const completedSecForTask = currentTask
+        ? completedTaskHours.get(`${emp.id}:${currentTask.id}`) || 0
+        : 0;
+      const completedSecTotal = completedTotalHours.get(emp.id) || 0;
+
       return {
         id: emp.id,
         employeeCode: emp.employeeCode,
@@ -222,8 +287,22 @@ export class DashboardService {
         department: emp.department?.name || null,
         status: emp.status,
         isActive: emp.user.isActive,
-        freeFromTask: !runningTask,
-        runningTask,
+        freeFromTask,
+        projectName: currentTask?.project?.name || null,
+        taskTitle: currentTask?.title || null,
+        runningTask: currentTask
+          ? {
+              id: currentTask.id,
+              title: currentTask.title,
+              status: currentTask.status,
+              projectName: currentTask.project?.name || null,
+            }
+          : null,
+        workingHoursCompletedSec: currentTask ? completedSecForTask : completedSecTotal,
+        workingHoursCompleted: Number(
+          ((currentTask ? completedSecForTask : completedSecTotal) / 3600).toFixed(2),
+        ),
+        currentTimerStartedAt: timer?.startedAt?.toISOString() || null,
       };
     });
     const freeFromTask = employeeTaskBoard.filter((e) => e.freeFromTask).length;
