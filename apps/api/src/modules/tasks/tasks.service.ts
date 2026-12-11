@@ -47,6 +47,8 @@ type PlanningItem = {
   project: string | null;
   employeeId: string;
   employeeName: string;
+  startDate: string | null;
+  dueDate: string | null;
   lockTimeSec: number;
   lockTimeHours: number;
   lockTimeLabel: string;
@@ -155,6 +157,8 @@ export class TasksService {
               title: true,
               status: true,
               priority: true,
+              startDate: true,
+              dueDate: true,
               project: { select: { name: true } },
             },
           },
@@ -180,6 +184,7 @@ export class TasksService {
               title: true,
               status: true,
               priority: true,
+              createdAt: true,
             },
           },
           employee: {
@@ -219,6 +224,8 @@ export class TasksService {
       project: string | null;
       employeeId: string;
       employeeName: string;
+      startDate: Date | null;
+      dueDate: Date | null;
       intervals: { start: number; end: number }[];
       isTimerActive: boolean;
       timerStartedAt: Date | null;
@@ -273,6 +280,8 @@ export class TasksService {
           project: s.task.project?.name || null,
           employeeId: s.employee.id,
           employeeName: s.employee.user.fullName,
+          startDate: s.task.startDate,
+          dueDate: s.task.dueDate,
         },
         interval,
         s.isActive,
@@ -301,6 +310,8 @@ export class TasksService {
           project: null,
           employeeId: s.employee.id,
           employeeName: s.employee.user.fullName,
+          startDate: s.ticket.createdAt,
+          dueDate: null,
         },
         interval,
         s.isActive,
@@ -348,6 +359,8 @@ export class TasksService {
             title: true,
             status: true,
             priority: true,
+            startDate: true,
+            dueDate: true,
             project: { select: { name: true } },
             assignments: {
               where: { isPrimary: true, ...(employeeId ? { employeeId } : {}) },
@@ -375,6 +388,7 @@ export class TasksService {
             status: true,
             priority: true,
             assignedToId: true,
+            createdAt: true,
           },
           take: 500,
         }),
@@ -417,6 +431,8 @@ export class TasksService {
           project: t.project?.name || null,
           employeeId: emp.id,
           employeeName: emp.user.fullName,
+          startDate: t.startDate,
+          dueDate: t.dueDate,
           intervals: [],
           isTimerActive: false,
           timerStartedAt: null,
@@ -438,6 +454,8 @@ export class TasksService {
           project: null,
           employeeId: emp.id,
           employeeName: emp.user.fullName,
+          startDate: t.createdAt,
+          dueDate: null,
           intervals: [],
           isTimerActive: false,
           timerStartedAt: null,
@@ -458,6 +476,8 @@ export class TasksService {
           project: row.project,
           employeeId: row.employeeId,
           employeeName: row.employeeName,
+          startDate: row.startDate?.toISOString() || null,
+          dueDate: row.dueDate?.toISOString() || null,
           lockTimeSec,
           lockTimeHours: hoursFromSeconds(lockTimeSec) || 0,
           lockTimeLabel: formatHms(lockTimeSec),

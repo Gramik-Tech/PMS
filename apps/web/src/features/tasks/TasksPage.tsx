@@ -25,6 +25,7 @@ type Task = {
   title: string;
   status: TaskStatus;
   priority: string;
+  startDate?: string | null;
   dueDate?: string | null;
   createdAt: string;
   estimatedHours?: number;
@@ -47,6 +48,8 @@ type PlanningItem = {
   project: string | null;
   employeeId: string;
   employeeName: string;
+  startDate: string | null;
+  dueDate: string | null;
   lockTimeSec: number;
   lockTimeHours: number;
   lockTimeLabel: string;
@@ -101,7 +104,8 @@ function formatHms(totalSec: number) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function formatTaskDate(iso: string) {
+function formatTaskDate(iso?: string | null) {
+  if (!iso) return '—';
   return new Date(iso).toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -143,6 +147,8 @@ export function TasksPage() {
     description: '',
     priority: 'MEDIUM',
     projectId: '',
+    startDate: '',
+    dueDate: '',
   });
 
   const [planDate, setPlanDate] = useState(todayIst);
@@ -239,10 +245,19 @@ export function TasksPage() {
           description: form.description,
           priority: form.priority,
           projectId: form.projectId || undefined,
+          startDate: form.startDate || undefined,
+          dueDate: form.dueDate || undefined,
         }),
       });
       push(isEmployeeOnly ? 'Task created and assigned to you' : 'Task created');
-      setForm({ title: '', description: '', priority: 'MEDIUM', projectId: '' });
+      setForm({
+        title: '',
+        description: '',
+        priority: 'MEDIUM',
+        projectId: '',
+        startDate: '',
+        dueDate: '',
+      });
       if (view === 'planning') await loadPlanning();
       else await loadWorkflow();
     } catch (err) {
@@ -500,6 +515,8 @@ export function TasksPage() {
                     <th>Title</th>
                     <th>Employee</th>
                     <th>Status</th>
+                    <th>Start</th>
+                    <th>Due</th>
                     <th>Project</th>
                     <th>Lock time</th>
                     <th>Timer</th>
@@ -536,6 +553,8 @@ export function TasksPage() {
                         <td>
                           <span className="badge">{row.status.replaceAll('_', ' ')}</span>
                         </td>
+                        <td className="whitespace-nowrap">{formatTaskDate(row.startDate)}</td>
+                        <td className="whitespace-nowrap">{formatTaskDate(row.dueDate)}</td>
                         <td>{row.project || '—'}</td>
                         <td>
                           <div
@@ -599,6 +618,24 @@ export function TasksPage() {
                 </option>
               ))}
             </select>
+            <label className="text-xs text-[var(--text-muted)] flex flex-col gap-1">
+              Start date
+              <input
+                type="date"
+                className="input"
+                value={form.startDate}
+                onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+              />
+            </label>
+            <label className="text-xs text-[var(--text-muted)] flex flex-col gap-1">
+              Due date
+              <input
+                type="date"
+                className="input"
+                value={form.dueDate}
+                onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+              />
+            </label>
             <button className="btn btn-primary shrink-0">Create task</button>
           </form>
 
@@ -632,7 +669,8 @@ export function TasksPage() {
                     <tr>
                       <th>Title</th>
                       <th>Project</th>
-                      <th>Date</th>
+                      <th>Start</th>
+                      <th>Due</th>
                       <th>Status</th>
                       <th>Logged</th>
                       <th>Live timer</th>
@@ -658,7 +696,10 @@ export function TasksPage() {
                         >
                           <td>{t.title}</td>
                           <td>{t.project?.name || '—'}</td>
-                          <td className="whitespace-nowrap">{formatTaskDate(t.createdAt)}</td>
+                          <td className="whitespace-nowrap">
+                            {formatTaskDate(t.startDate || t.createdAt)}
+                          </td>
+                          <td className="whitespace-nowrap">{formatTaskDate(t.dueDate)}</td>
                           <td>
                             <span className="badge">{t.status}</span>
                           </td>
