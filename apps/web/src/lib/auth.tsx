@@ -8,6 +8,7 @@ type User = {
   roles: string[];
   permissions: string[];
   employee?: { id: string } | null;
+  mustChangePassword?: boolean;
 };
 
 const ELEVATED_ROLES = [
@@ -23,6 +24,7 @@ type AuthContextValue = {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
   hasPermission: (key: string) => boolean;
   isElevated: boolean;
   isEmployeeOnly: boolean;
@@ -37,6 +39,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  async function refreshUser() {
+    const me = await api<User>('/auth/me');
+    setUser(me);
+  }
+
   useEffect(() => {
     api<User>('/auth/me')
       .then(setUser)
@@ -48,14 +55,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const data = await api<{
       accessToken: string;
       refreshToken: string;
-      user: { id: string; email: string; fullName: string; roles: string[] };
+      user: {
+        id: string;
+        email: string;
+        fullName: string;
+        roles: string[];
+        mustChangePassword?: boolean;
+      };
     }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
     setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-    const me = await api<User>('/auth/me');
-    setUser(me);
+    await refreshUser();
   }
 
   async function logout() {
@@ -93,6 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         login,
         logout,
+        refreshUser,
         hasPermission,
         isElevated,
         isEmployeeOnly,

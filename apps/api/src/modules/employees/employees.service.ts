@@ -77,6 +77,7 @@ export class EmployeesService {
           email: dto.email.toLowerCase(),
           fullName: dto.fullName,
           passwordHash,
+          mustChangePassword: true,
           roles: { create: [{ roleId: role.id }] },
         },
       });

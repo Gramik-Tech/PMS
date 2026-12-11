@@ -19,7 +19,7 @@ export function EmployeesPage() {
   const [form, setForm] = useState({
     fullName: '',
     email: '',
-    password: 'Employee123!',
+    password: 'Lucknow@123',
     employeeCode: '',
     designation: '',
   });
@@ -42,7 +42,7 @@ export function EmployeesPage() {
       setForm({
         fullName: '',
         email: '',
-        password: 'Employee123!',
+        password: 'Lucknow@123',
         employeeCode: '',
         designation: '',
       });

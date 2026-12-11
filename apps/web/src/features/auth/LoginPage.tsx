@@ -11,6 +11,9 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  if (!loading && user?.mustChangePassword) {
+    return <Navigate to="/change-password" replace />;
+  }
   if (!loading && user) return <Navigate to="/" replace />;
 
   async function onSubmit(e: FormEvent) {

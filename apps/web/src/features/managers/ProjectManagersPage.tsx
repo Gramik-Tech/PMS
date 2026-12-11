@@ -25,7 +25,7 @@ export function ProjectManagersPage() {
   const [form, setForm] = useState({
     fullName: '',
     email: '',
-    password: 'Manager123!',
+    password: 'Lucknow@123',
     employeeCode: '',
     designation: 'Project Manager',
   });
@@ -63,7 +63,7 @@ export function ProjectManagersPage() {
       setForm({
         fullName: '',
         email: '',
-        password: 'Manager123!',
+        password: 'Lucknow@123',
         employeeCode: '',
         designation: 'Project Manager',
       });

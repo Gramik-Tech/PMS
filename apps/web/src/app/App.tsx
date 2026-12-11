@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { AppShell } from '../components/AppShell';
 import { LoginPage } from '../features/auth/LoginPage';
+import { ChangePasswordPage } from '../features/auth/ChangePasswordPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { EmployeesPage } from '../features/employees/EmployeesPage';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
@@ -17,7 +18,13 @@ import { SupportLandingPage } from '../features/support/SupportLandingPage';
 import { CreateTicketPage } from '../features/support/CreateTicketPage';
 import { OpenTicketsPage } from '../features/support/OpenTicketsPage';
 
-function Protected({ children }: { children: React.ReactNode }) {
+function Protected({
+  children,
+  allowPasswordChange = false,
+}: {
+  children: React.ReactNode;
+  allowPasswordChange?: boolean;
+}) {
   const { user, loading } = useAuth();
   if (loading) {
     return (
@@ -27,6 +34,9 @@ function Protected({ children }: { children: React.ReactNode }) {
     );
   }
   if (!user) return <Navigate to="/" replace />;
+  if (user.mustChangePassword && !allowPasswordChange) {
+    return <Navigate to="/change-password" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -45,6 +55,7 @@ function PublicHome() {
       </div>
     );
   }
+  if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
   if (user) return <Navigate to={homePath} replace />;
   return <SupportLandingPage />;
 }
@@ -61,6 +72,14 @@ export function App() {
       <Route path="/create" element={<CreateTicketPage />} />
       <Route path="/open" element={<OpenTicketsPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/change-password"
+        element={
+          <Protected allowPasswordChange>
+            <ChangePasswordPage />
+          </Protected>
+        }
+      />
       <Route path="/support" element={<Navigate to="/" replace />} />
       <Route path="/support/create" element={<Navigate to="/create" replace />} />
       <Route path="/support/open" element={<Navigate to="/open" replace />} />

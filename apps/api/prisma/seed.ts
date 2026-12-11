@@ -66,7 +66,7 @@ async function main() {
   });
 
   const email = (process.env.SEED_SUPER_ADMIN_EMAIL || 'admin@pms.local').toLowerCase();
-  const password = process.env.SEED_SUPER_ADMIN_PASSWORD || 'ChangeMeAdmin123!';
+  const password = process.env.SEED_SUPER_ADMIN_PASSWORD || 'Lucknow@123';
   const fullName = process.env.SEED_SUPER_ADMIN_NAME || 'PMS Super Admin';
   const passwordHash = await bcrypt.hash(password, 12);
   const superRole = await prisma.role.findUniqueOrThrow({
@@ -79,6 +79,7 @@ async function main() {
       email,
       fullName,
       passwordHash,
+      mustChangePassword: true,
       roles: { create: [{ roleId: superRole.id }] },
       employeeProfile: {
         create: {
@@ -102,6 +103,7 @@ async function main() {
       fullName,
       passwordHash,
       isActive: true,
+      mustChangePassword: true,
     },
   });
 
@@ -113,7 +115,7 @@ async function main() {
   }
 
   const empEmail = (process.env.SEED_EMPLOYEE_EMAIL || 'emp@pms.local').toLowerCase();
-  const empPassword = process.env.SEED_EMPLOYEE_PASSWORD || 'ChangeMeEmp123!';
+  const empPassword = process.env.SEED_EMPLOYEE_PASSWORD || 'Lucknow@123';
   const empName = process.env.SEED_EMPLOYEE_NAME || 'PMS Demo Employee';
   const empPasswordHash = await bcrypt.hash(empPassword, 12);
   const employeeRole = await prisma.role.findUniqueOrThrow({
@@ -127,6 +129,7 @@ async function main() {
       email: empEmail,
       fullName: empName,
       passwordHash: empPasswordHash,
+      mustChangePassword: true,
       roles: { create: [{ roleId: employeeRole.id }] },
       employeeProfile: {
         create: {
@@ -151,6 +154,7 @@ async function main() {
       fullName: empName,
       passwordHash: empPasswordHash,
       isActive: true,
+      mustChangePassword: true,
     },
   });
 

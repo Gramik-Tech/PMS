@@ -8,7 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
-import { LoginDto } from './dto/auth.dto';
+import { ChangePasswordDto, LoginDto } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService {
@@ -48,9 +48,35 @@ export class AuthService {
         fullName: user.fullName,
         roles: user.roles.map((r) => r.role.key),
         employeeId: user.employeeProfile?.id ?? null,
+        mustChangePassword: user.mustChangePassword,
       },
       ...tokens,
     };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('New password must be different from current password');
+    }
+
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+    });
+    if (!user) throw new UnauthorizedException();
+
+    const ok = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!ok) throw new UnauthorizedException('Current password is incorrect');
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+      },
+    });
+
+    return { success: true, mustChangePassword: false };
   }
 
   async refresh(refreshToken: string) {
@@ -109,6 +135,7 @@ export class AuthService {
         ),
       ],
       employee: user.employeeProfile,
+      mustChangePassword: user.mustChangePassword,
     };
   }
 
