@@ -19,7 +19,7 @@ export function SupportShell({
           <Link to={backTo} className="text-sm font-semibold text-[#2f6f57]">
             ← Back
           </Link>
-          <img src="/gramik-logo.png" alt="Gramik" className="h-8 w-auto" />
+          <img src={`${import.meta.env.BASE_URL}gramik-logo.png`} alt="Gramik" className="h-8 w-auto" />
         </div>
         <div className="card p-6 sm:p-7 space-y-5">
           <div>

@@ -10,14 +10,14 @@ export function SupportLandingPage() {
       <div className="relative z-10 mx-auto max-w-5xl px-5 py-10 sm:py-14">
         <header className="flex items-center justify-between gap-4 mb-12 sm:mb-16">
           <div className="flex items-center gap-3">
-            <img src="/gramik-logo.png" alt="Gramik" className="h-10 w-auto" />
+            <img src={`${import.meta.env.BASE_URL}gramik-logo.png`} alt="Gramik" className="h-10 w-auto" />
             <div>
               <div className="text-sm font-semibold tracking-wide text-[#134a39]">Gramik PMS</div>
               <div className="text-xs text-[var(--text-muted)]">Support desk</div>
             </div>
           </div>
           <Link to="/login" className="btn btn-ghost text-sm">
-            Staff sign in
+            Login
           </Link>
         </header>
 
@@ -36,7 +36,7 @@ export function SupportLandingPage() {
 
         <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
           <Link
-            to="/support/create"
+            to="/create"
             className="group card p-6 sm:p-7 transition duration-200 hover:-translate-y-0.5 hover:border-[#2f6f57]/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f57]/40"
           >
             <div className="h-11 w-11 rounded-xl bg-[#e7f3ee] text-[#2f6f57] grid place-items-center mb-5 transition group-hover:scale-105">
@@ -62,7 +62,7 @@ export function SupportLandingPage() {
           </Link>
 
           <Link
-            to="/support/open"
+            to="/open"
             className="group card p-6 sm:p-7 transition duration-200 hover:-translate-y-0.5 hover:border-[#2f6f57]/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f57]/40"
           >
             <div className="h-11 w-11 rounded-xl bg-[#e7f3ee] text-[#2f6f57] grid place-items-center mb-5 transition group-hover:scale-105">
