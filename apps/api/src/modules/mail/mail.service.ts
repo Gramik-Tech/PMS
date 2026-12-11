@@ -24,7 +24,7 @@ export class MailService {
       this.config.get<string>('EMAIL_USER')?.trim() ||
       'noreply@gramik.in';
     const fromName =
-      this.config.get<string>('SES_FROM_NAME')?.trim() || 'Gramik PMS Support';
+      this.config.get<string>('SES_FROM_NAME')?.trim() || 'Gramik PMS';
     return `"${fromName}" <${fromEmail}>`;
   }
 
