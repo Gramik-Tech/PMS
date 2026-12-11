@@ -25,7 +25,8 @@ type Task = {
   title: string;
   status: TaskStatus;
   priority: string;
-  dueDate?: string;
+  dueDate?: string | null;
+  createdAt: string;
   estimatedHours?: number;
   actualHours?: number;
   completionPercentage: number;
@@ -52,6 +53,14 @@ function formatHms(totalSec: number) {
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatTaskDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 function activeSession(task: Task) {
@@ -171,6 +180,23 @@ export function TasksPage() {
     }
   }
 
+  async function markDone(task: Task) {
+    try {
+      if (activeSession(task)) {
+        await api(`/it/tasks/${task.id}/timer/stop`, { method: 'POST', body: '{}' });
+      }
+      await api(`/it/tasks/${task.id}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status: 'COMPLETED' }),
+      });
+      push('Task marked done');
+      setNow(Date.now());
+      await load();
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed');
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -180,7 +206,7 @@ export function TasksPage() {
           </h1>
           <p className="text-[var(--text-muted)] mt-1">
             {isEmployeeOnly
-              ? 'Create tasks, then start/stop the timer. Live seconds update while running.'
+              ? 'Create tasks, start/stop the timer, and mark Done when finished.'
               : 'Workflow, assignment, and actual time tracking.'}
           </p>
         </div>
@@ -258,6 +284,7 @@ export function TasksPage() {
                 <tr>
                   <th>Title</th>
                   <th>Project</th>
+                  <th>Date</th>
                   <th>Status</th>
                   <th>Logged</th>
                   <th>Live timer</th>
@@ -268,6 +295,7 @@ export function TasksPage() {
                 {items.map((t) => {
                   const running = activeSession(t);
                   const elapsed = liveElapsedSec(t, now);
+                  const isDone = t.status === 'COMPLETED';
                   return (
                     <tr
                       key={t.id}
@@ -279,6 +307,7 @@ export function TasksPage() {
                     >
                       <td>{t.title}</td>
                       <td>{t.project?.name || '—'}</td>
+                      <td className="whitespace-nowrap">{formatTaskDate(t.createdAt)}</td>
                       <td>
                         <span className="badge">{t.status}</span>
                       </td>
@@ -305,7 +334,7 @@ export function TasksPage() {
                         <button
                           className="btn btn-primary"
                           onClick={() => startTimer(t.id)}
-                          disabled={Boolean(running)}
+                          disabled={Boolean(running) || isDone}
                         >
                           Start
                         </button>
@@ -316,6 +345,11 @@ export function TasksPage() {
                         >
                           Stop
                         </button>
+                        {!isDone ? (
+                          <button className="btn btn-ghost" onClick={() => markDone(t)}>
+                            Done
+                          </button>
+                        ) : null}
                       </td>
                     </tr>
                   );
