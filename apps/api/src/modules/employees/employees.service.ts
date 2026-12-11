@@ -16,11 +16,11 @@ export class EmployeesService {
     const employees = await this.prisma.employeeProfile.findMany({
       where: {
         deletedAt: null,
-        // Super Admin / Admin stay out of workforce lists
+        // Super Admin stays out of workforce lists; Admin users still show
         user: {
           roles: {
             none: {
-              role: { key: { in: [SystemRole.SUPER_ADMIN, SystemRole.ADMIN] } },
+              role: { key: SystemRole.SUPER_ADMIN },
             },
           },
         },

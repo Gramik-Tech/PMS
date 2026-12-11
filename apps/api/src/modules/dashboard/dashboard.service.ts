@@ -2,12 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { PresenceStatus, SystemRole, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
-const NON_ADMIN_EMPLOYEE_WHERE = {
+/** Hide only Super Admin from workforce boards; Admin users like team leads still show. */
+const WORKFORCE_EMPLOYEE_WHERE = {
   deletedAt: null as null,
   user: {
     roles: {
       none: {
-        role: { key: { in: [SystemRole.SUPER_ADMIN, SystemRole.ADMIN] } },
+        role: { key: SystemRole.SUPER_ADMIN },
       },
     },
   },
@@ -38,7 +39,7 @@ export class DashboardService {
       recentActivity,
       taskByStatus,
     ] = await Promise.all([
-      this.prisma.employeeProfile.count({ where: NON_ADMIN_EMPLOYEE_WHERE }),
+      this.prisma.employeeProfile.count({ where: WORKFORCE_EMPLOYEE_WHERE }),
       this.prisma.monitoringDevice.count({
         where: {
           isRevoked: false,
@@ -184,7 +185,7 @@ export class DashboardService {
     const startOfDay = this.startOfTodayIst(now);
 
     const allEmployees = await this.prisma.employeeProfile.findMany({
-      where: NON_ADMIN_EMPLOYEE_WHERE,
+      where: WORKFORCE_EMPLOYEE_WHERE,
       select: {
         id: true,
         employeeCode: true,
