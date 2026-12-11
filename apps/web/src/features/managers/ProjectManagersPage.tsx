@@ -35,7 +35,7 @@ export function ProjectManagersPage() {
     password: 'Lucknow@123',
     employeeCode: '',
     designation: 'Project Manager',
-    location: 'NOIDA',
+    location: 'LUCKNOW',
   });
 
   async function load() {
@@ -64,6 +64,7 @@ export function ProjectManagersPage() {
           ...form,
           role: 'PROJECT_MANAGER',
           designation: form.designation || 'Project Manager',
+          location: form.location === 'LUCKNOW' ? 'LUCKNOW' : 'NOIDA',
         }),
       });
       push('Project manager created');
@@ -74,7 +75,7 @@ export function ProjectManagersPage() {
         password: 'Lucknow@123',
         employeeCode: '',
         designation: 'Project Manager',
-        location: 'NOIDA',
+        location: 'LUCKNOW',
       });
       await load();
     } catch (err) {

@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { SystemRole, TaskStatus } from '@prisma/client';
+import { EmployeeLocation, SystemRole, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateEmployeeDto, UpdateEmployeeDto } from './dto/employee.dto';
 
@@ -131,7 +131,7 @@ export class EmployeesService {
           employeeCode: dto.employeeCode,
           departmentId: dto.departmentId,
           designation: dto.designation,
-          location: dto.location,
+          location: dto.location ?? EmployeeLocation.NOIDA,
           reportingManagerId: dto.reportingManagerId,
           joiningDate: dto.joiningDate ? new Date(dto.joiningDate) : undefined,
           workSchedule: (dto.workSchedule as object | undefined) ?? {

@@ -7,6 +7,7 @@ import {
   MinLength,
   IsObject,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { EmployeeLocation, EmployeeStatus, SystemRole } from '@prisma/client';
 
 export class CreateEmployeeDto {
@@ -32,8 +33,13 @@ export class CreateEmployeeDto {
   @IsString()
   designation?: string;
 
+  /** Defaults to NOIDA when omitted (older clients / partial forms). */
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? undefined : value,
+  )
   @IsEnum(EmployeeLocation)
-  location!: EmployeeLocation;
+  location?: EmployeeLocation;
 
   @IsOptional()
   @IsString()
