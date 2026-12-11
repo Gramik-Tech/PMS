@@ -114,6 +114,17 @@ Agent behavior:
 - `GET /api/v1/kpis/checkins`
 - `POST /api/v1/kpis/checkins/ask`
 - `POST /api/v1/kpis/checkins/:id/answer`
+- `GET /api/v1/kpis/dashboard/filters`
+- `GET /api/v1/kpis/dashboard/overview` (default date preset: `today`, timezone Asia/Kolkata)
+- `GET /api/v1/kpis/dashboard/summary`
+- `GET /api/v1/kpis/dashboard/locations`
+- `GET /api/v1/kpis/dashboard/employees`
+- `GET /api/v1/kpis/dashboard/employees/:id`
+- `GET /api/v1/kpis/dashboard/leaderboard`
+- `GET /api/v1/kpis/dashboard/working-hours`
+- `GET /api/v1/kpis/dashboard/tasks`
+- `GET /api/v1/kpis/dashboard/tickets`
+- `GET /api/v1/kpis/dashboard/export` (`format=csv|xlsx|pdf`)
 - `GET|POST /api/v1/it/tasks`
 - `GET|PUT /api/v1/it/tasks/:id`
 - `POST /api/v1/it/tasks/:id/assign`

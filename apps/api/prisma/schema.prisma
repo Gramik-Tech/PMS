@@ -339,6 +339,7 @@ model ItTask {
   @@index([dueDate])
   @@index([createdById])
   @@index([deletedAt])
+  @@index([category])
 }
 
 model ItTaskAssignment {
@@ -404,6 +405,8 @@ model ItTaskWorkSession {
 
   @@index([taskId])
   @@index([employeeId, isActive])
+  @@index([employeeId, startedAt])
+  @@index([startedAt])
 }
 
 model ItTaskStatusHistory {
@@ -418,6 +421,7 @@ model ItTaskStatusHistory {
   task ItTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@index([taskId])
+  @@index([toStatus, createdAt])
 }
 
 model MonitoringDevice {
@@ -650,6 +654,7 @@ model GuestTicket {
 
   @@index([email, createdAt])
   @@index([status, createdAt])
+  @@index([resolvedAt])
 }
 
 model GuestTicketComment {

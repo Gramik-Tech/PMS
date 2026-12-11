@@ -42,6 +42,16 @@
 - KPI library, employee assignments, progress, scoring, and manager review
 - Periodic “What are you doing?” check-ins with project, task, and KPI updates
 
+### KPI & Employee Performance Dashboard (`/kpis`)
+- Shared read-only performance dashboard for all authenticated roles with `kpi.read` (employees, PMs, admins)
+- Default date filter: Today (Asia/Kolkata); presets + custom range
+- Global filters: location (drives employee dropdown), department, project, task/ticket status
+- Summary cards, location performance, employee table, leaderboards, working hours, tasks, tickets
+- Working hours from `ItTaskWorkSession` with overlap merge; expected hours from `workSchedule` (no hardcoded 8h)
+- Auto-refresh every 60s (paused when tab hidden); CSV / Excel / PDF exports
+- Existing KPI Library, assignments, and Check-ins preserved as tabs
+- Non-destructive index migration `20261211234500_kpi_dashboard_indexes`
+
 ## Pending / follow-ups
 - Calendar task view polish
 - Task attachment binary upload UI (metadata model exists)

@@ -10,7 +10,7 @@ const adminLinks = [
   { to: '/project-managers', label: 'Project Managers', permission: 'employees.write' },
   { to: '/projects', label: 'Projects', permission: 'projects.read' },
   { to: '/tasks', label: 'Tasks', permission: 'tasks.read' },
-  { to: '/kpis', label: 'KPIs', permission: 'kpi.read' },
+  { to: '/kpis', label: 'KPI Management', permission: 'kpi.read' },
   { to: '/monitoring', label: 'Monitoring', permission: 'monitoring.employees' },
   { to: '/screenshots', label: 'Screenshots', permission: 'screenshots.read' },
   { to: '/devices', label: 'Devices', permission: 'devices.read' },
@@ -27,6 +27,7 @@ const icons: Record<string, string> = {
   Devices: 'M5 6h14v9H5zM9 18h6',
   Reports: 'M6 18V9m6 9V5m6 13v-6',
   KPIs: 'M5 19V9m5 10V5m5 14v-7m5 7V8',
+  'KPI Management': 'M5 19V9m5 10V5m5 14v-7m5 7V8',
   'Project Managers': 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 8a7 7 0 0 1 14 0M17 8h4M19 6v4',
   'My Activity': 'M4 12h3l2-5 4 10 2-5h5',
 };

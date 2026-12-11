@@ -160,8 +160,12 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.KPI_REVIEW,
     PermissionKey.KPI_CHECKIN,
   ],
-  // Project managers: view only their assigned projects' status (no edits).
-  [SystemRole.PROJECT_MANAGER]: [PermissionKey.PROJECTS_READ],
+  // Project managers: assigned projects + shared employee performance dashboard (read-only).
+  [SystemRole.PROJECT_MANAGER]: [
+    PermissionKey.PROJECTS_READ,
+    PermissionKey.KPI_READ,
+    PermissionKey.TASKS_READ,
+  ],
   [SystemRole.TEAM_LEADER]: [
     PermissionKey.TASKS_READ,
     PermissionKey.TASKS_WRITE,
