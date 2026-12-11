@@ -1867,9 +1867,15 @@ textarea {
   width: min(100%, 440px);
   height: 100%;
   background: #fff;
-  padding: 20px;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
   box-shadow: -12px 0 40px rgba(0, 0, 0, 0.18);
+}
+
+.tk-drawer-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 20px 20px 12px;
 }
 
 .tk-drawer-head {
@@ -1934,6 +1940,15 @@ textarea {
   margin-top: 14px;
   display: grid;
   gap: 10px;
+}
+
+.tk-reply-sticky {
+  margin-top: 0;
+  flex-shrink: 0;
+  padding: 12px 20px 18px;
+  border-top: 1px solid #e4e7ec;
+  background: #fff;
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.06);
 }
 
 @media (min-width: 900px) {

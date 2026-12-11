@@ -87,12 +87,18 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
     }
   }
 
-  async function sendReply(e: FormEvent) {
-    e.preventDefault();
+  async function sendReply(e?: FormEvent) {
+    e?.preventDefault();
     if (!active) return;
+    const body = reply.trim();
+    if (body.length < 2) {
+      setError('Reply must be at least 2 characters');
+      return;
+    }
     setBusy(true);
+    setError(null);
     try {
-      const ticket = await addGuestTicketComment(guestToken, active.id, reply);
+      const ticket = await addGuestTicketComment(guestToken, active.id, body);
       setActive(ticket);
       setReply('');
       await refresh();
@@ -265,57 +271,71 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
       {active && (
         <div className="tk-drawer-overlay" onClick={() => setActive(null)}>
           <aside className="tk-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="tk-drawer-head">
-              <div>
-                <div className="tk-mono text-[var(--accent)]">{active.ticketNumber}</div>
-                <h3>{active.title}</h3>
+            <div className="tk-drawer-scroll">
+              <div className="tk-drawer-head">
+                <div>
+                  <div className="tk-mono text-[var(--accent)]">{active.ticketNumber}</div>
+                  <h3>{active.title}</h3>
+                </div>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActive(null)}>
+                  Close
+                </button>
               </div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActive(null)}>
-                Close
-              </button>
-            </div>
-            <div className="tk-drawer-meta">
-              <span className={statusClass(active.status)}>
-                {statusLabel[active.status] || active.status}
-              </span>
-              <span className={priorityClass(active.priority)}>
-                {priorityLabel[active.priority]}
-              </span>
-              {active.category && <span className="tk-badge">{active.category}</span>}
-            </div>
-            <p className="tk-drawer-desc">{active.description}</p>
-            <p className="tk-muted text-xs">
-              Created {formatTicketDate(active.createdAt)} · Updated{' '}
-              {formatTicketDate(active.updatedAt)}
-            </p>
+              <div className="tk-drawer-meta">
+                <span className={statusClass(active.status)}>
+                  {statusLabel[active.status] || active.status}
+                </span>
+                <span className={priorityClass(active.priority)}>
+                  {priorityLabel[active.priority]}
+                </span>
+                {active.category && <span className="tk-badge">{active.category}</span>}
+              </div>
+              <p className="tk-drawer-desc">{active.description}</p>
+              <p className="tk-muted text-xs">
+                Created {formatTicketDate(active.createdAt)} · Updated{' '}
+                {formatTicketDate(active.updatedAt)}
+              </p>
 
-            <h4 className="tk-drawer-section">Conversation</h4>
-            <div className="tk-comments">
-              {(active.comments || []).length === 0 ? (
-                <p className="tk-muted text-sm">No replies yet.</p>
-              ) : (
-                active.comments?.map((c) => (
-                  <div key={c.id} className={`tk-comment${c.isStaff ? ' is-staff' : ''}`}>
-                    <div className="tk-comment-meta">
-                      {c.authorName || (c.isStaff ? 'Support team' : 'You')} ·{' '}
-                      {formatTicketDate(c.createdAt)}
+              <h4 className="tk-drawer-section">
+                Conversation ({active.comments?.length || 0})
+              </h4>
+              <div className="tk-comments">
+                {(active.comments || []).length === 0 ? (
+                  <p className="tk-muted text-sm">
+                    No replies yet. Type below and click <b>Send reply</b>.
+                  </p>
+                ) : (
+                  active.comments?.map((c) => (
+                    <div key={c.id} className={`tk-comment${c.isStaff ? ' is-staff' : ''}`}>
+                      <div className="tk-comment-meta">
+                        {c.authorName || (c.isStaff ? 'Support team' : 'You')} ·{' '}
+                        {formatTicketDate(c.createdAt)}
+                      </div>
+                      <div className="whitespace-pre-wrap">{c.body}</div>
                     </div>
-                    <div className="whitespace-pre-wrap">{c.body}</div>
-                  </div>
-                ))
-              )}
+                  ))
+                )}
+              </div>
             </div>
 
-            <form onSubmit={sendReply} className="tk-reply-form">
+            <form onSubmit={(e) => void sendReply(e)} className="tk-reply-form tk-reply-sticky">
               <textarea
                 className="input min-h-24 resize-y"
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
                 placeholder="Add a reply…"
-                minLength={2}
-                required
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    void sendReply();
+                  }
+                }}
               />
-              <button className="otp-submit" disabled={busy}>
+              <button
+                type="submit"
+                className="btn btn-primary w-full"
+                disabled={busy || reply.trim().length < 2}
+              >
                 {busy ? 'Sending…' : 'Send reply'}
               </button>
             </form>

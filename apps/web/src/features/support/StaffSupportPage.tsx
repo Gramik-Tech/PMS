@@ -39,6 +39,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
   const [active, setActive] = useState<SupportTicket | null>(null);
   const [reply, setReply] = useState('');
   const [assignTo, setAssignTo] = useState('');
+  const [replyBusy, setReplyBusy] = useState(false);
 
   const title = mode === 'assigned' ? 'My Assigned Tickets' : 'All Tickets';
 
@@ -129,17 +130,25 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     }
   }
 
-  async function sendReply(e: FormEvent) {
-    e.preventDefault();
+  async function sendReply(e?: FormEvent) {
+    e?.preventDefault();
     if (!active) return;
+    const body = reply.trim();
+    if (body.length < 2) {
+      push('Reply must be at least 2 characters');
+      return;
+    }
+    setReplyBusy(true);
     try {
-      const ticket = await commentSupportTicket(active.id, reply);
+      const ticket = await commentSupportTicket(active.id, body);
       setActive(ticket);
       setReply('');
       push('Reply sent');
       await refresh();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Reply failed');
+    } finally {
+      setReplyBusy(false);
     }
   }
 
@@ -294,89 +303,111 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
       {active && (
         <div className="tk-drawer-overlay" onClick={() => setActive(null)}>
           <aside className="tk-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="tk-drawer-head">
-              <div>
-                <div className="tk-mono text-[var(--accent)]">{active.ticketNumber}</div>
-                <h3>{active.title}</h3>
-              </div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActive(null)}>
-                Close
-              </button>
-            </div>
-
-            <p className="text-sm text-[var(--text-muted)]">
-              {active.email}
-              {active.requesterName ? ` · ${active.requesterName}` : ''}
-            </p>
-            <p className="tk-drawer-desc">{active.description}</p>
-
-            <div className="space-y-3 mt-4">
-              <label className="tk-field">
-                <span>Status</span>
-                <select
-                  className="input"
-                  value={active.status}
-                  onChange={(e) => void saveStatus(e.target.value)}
-                >
-                  <option value="OPEN">Open</option>
-                  <option value="IN_PROGRESS">In Progress</option>
-                  <option value="WAITING_ON_GUEST">Waiting on guest</option>
-                  <option value="RESOLVED">Resolved</option>
-                  <option value="CLOSED">Closed</option>
-                </select>
-              </label>
-
-              {canAssign && (
-                <div className="tk-field-row">
-                  <label className="tk-field" style={{ flex: 1 }}>
-                    <span>Assign to employee</span>
-                    <select
-                      className="input"
-                      value={assignTo}
-                      onChange={(e) => setAssignTo(e.target.value)}
-                    >
-                      <option value="">Unassigned</option>
-                      {assignees.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.fullName} ({a.email})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button type="button" className="btn btn-primary" onClick={() => void saveAssign()}>
-                    Save assign
-                  </button>
+            <div className="tk-drawer-scroll">
+              <div className="tk-drawer-head">
+                <div>
+                  <div className="tk-mono text-[var(--accent)]">{active.ticketNumber}</div>
+                  <h3>{active.title}</h3>
                 </div>
-              )}
-            </div>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActive(null)}>
+                  Close
+                </button>
+              </div>
 
-            <h4 className="tk-drawer-section">Conversation</h4>
-            <div className="tk-comments">
-              {(active.comments || []).length === 0 ? (
-                <p className="tk-muted text-sm">No replies yet.</p>
-              ) : (
-                active.comments?.map((c) => (
-                  <div key={c.id} className={`tk-comment${c.isStaff ? ' is-staff' : ''}`}>
-                    <div className="tk-comment-meta">
-                      {c.authorName || (c.isStaff ? 'Support' : 'Guest')} ·{' '}
-                      {formatTicketDate(c.createdAt)}
-                    </div>
-                    <div className="whitespace-pre-wrap">{c.body}</div>
+              <p className="text-sm text-[var(--text-muted)]">
+                {active.email}
+                {active.requesterName ? ` · ${active.requesterName}` : ''}
+              </p>
+              <p className="tk-drawer-desc">{active.description}</p>
+
+              <div className="space-y-3 mt-4">
+                <label className="tk-field">
+                  <span>Status</span>
+                  <select
+                    className="input"
+                    value={active.status}
+                    onChange={(e) => void saveStatus(e.target.value)}
+                  >
+                    <option value="OPEN">Open</option>
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="WAITING_ON_GUEST">Waiting on guest</option>
+                    <option value="RESOLVED">Resolved</option>
+                    <option value="CLOSED">Closed</option>
+                  </select>
+                </label>
+
+                {canAssign && (
+                  <div className="tk-field-row">
+                    <label className="tk-field" style={{ flex: 1 }}>
+                      <span>Assign to employee</span>
+                      <select
+                        className="input"
+                        value={assignTo}
+                        onChange={(e) => setAssignTo(e.target.value)}
+                      >
+                        <option value="">Unassigned</option>
+                        {assignees.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.fullName} ({a.email})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="button" className="btn btn-primary" onClick={() => void saveAssign()}>
+                      Save assign
+                    </button>
                   </div>
-                ))
-              )}
+                )}
+              </div>
+
+              <h4 className="tk-drawer-section">
+                Conversation ({active.comments?.length || 0})
+              </h4>
+              <div className="tk-comments">
+                {(active.comments || []).length === 0 ? (
+                  <p className="tk-muted text-sm">
+                    No replies yet. Type below and click <b>Send reply</b>.
+                  </p>
+                ) : (
+                  active.comments?.map((c) => (
+                    <div key={c.id} className={`tk-comment${c.isStaff ? ' is-staff' : ''}`}>
+                      <div className="tk-comment-meta">
+                        {c.authorName || (c.isStaff ? 'Support' : 'Guest')} ·{' '}
+                        {formatTicketDate(c.createdAt)}
+                      </div>
+                      <div className="whitespace-pre-wrap">{c.body}</div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
 
-            <form onSubmit={sendReply} className="tk-reply-form">
+            <form
+              onSubmit={(e) => void sendReply(e)}
+              className="tk-reply-form tk-reply-sticky"
+            >
               <textarea
                 className="input min-h-24 resize-y"
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
                 placeholder="Reply as support team…"
-                minLength={2}
-                required
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    void sendReply();
+                  }
+                }}
               />
-              <button className="otp-submit">Send reply</button>
+              <button
+                type="submit"
+                className="btn btn-primary w-full"
+                disabled={replyBusy || reply.trim().length < 2}
+              >
+                {replyBusy ? 'Sending…' : 'Send reply'}
+              </button>
+              <p className="tk-muted text-xs" style={{ margin: 0 }}>
+                Tip: Ctrl/Cmd + Enter to send
+              </p>
             </form>
           </aside>
         </div>
