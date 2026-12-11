@@ -1,6 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { PresenceStatus, TaskStatus } from '@prisma/client';
+import { PresenceStatus, SystemRole, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+
+const NON_ADMIN_EMPLOYEE_WHERE = {
+  deletedAt: null as null,
+  user: {
+    roles: {
+      none: {
+        role: { key: { in: [SystemRole.SUPER_ADMIN, SystemRole.ADMIN] } },
+      },
+    },
+  },
+};
 
 @Injectable()
 export class DashboardService {
@@ -30,7 +41,7 @@ export class DashboardService {
       runningAssignments,
       activeTimers,
     ] = await Promise.all([
-      this.prisma.employeeProfile.count({ where: { deletedAt: null } }),
+      this.prisma.employeeProfile.count({ where: NON_ADMIN_EMPLOYEE_WHERE }),
       this.prisma.monitoringDevice.count({
         where: {
           isRevoked: false,
@@ -107,7 +118,7 @@ export class DashboardService {
         _count: { _all: true },
       }),
       this.prisma.employeeProfile.findMany({
-        where: { deletedAt: null },
+        where: NON_ADMIN_EMPLOYEE_WHERE,
         select: {
           id: true,
           employeeCode: true,
