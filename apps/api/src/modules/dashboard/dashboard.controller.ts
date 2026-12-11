@@ -14,4 +14,11 @@ export class DashboardController {
   summary() {
     return this.dashboard.summary();
   }
+
+  /** Available to employees (tasks.read) — All employees + Free from task board. */
+  @Get('workforce')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  workforce() {
+    return this.dashboard.workforce();
+  }
 }

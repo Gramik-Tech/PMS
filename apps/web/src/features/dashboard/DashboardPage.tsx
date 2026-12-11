@@ -9,18 +9,14 @@ import {
   YAxis,
 } from 'recharts';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { EmployeeTaskRow, EmployeeWorkforceBoard } from './EmployeeWorkforceBoard';
 
-type EmployeeTaskRow = {
-  id: string;
-  employeeCode: string;
-  fullName: string;
-  email: string;
-  designation?: string | null;
-  department?: string | null;
-  status: string;
-  isActive: boolean;
-  freeFromTask: boolean;
-  runningTask?: { id: string; title: string; status: string } | null;
+type Workforce = {
+  total: number;
+  freeFromTask: number;
+  busyOnTask: number;
+  employeeTaskBoard: EmployeeTaskRow[];
 };
 
 type Summary = {
@@ -74,30 +70,64 @@ function MetricGroup({
 }
 
 export function DashboardPage() {
-  const [data, setData] = useState<Summary | null>(null);
+  const { isEmployeeOnly } = useAuth();
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [workforce, setWorkforce] = useState<Workforce | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [empFilter, setEmpFilter] = useState<'all' | 'free' | 'busy'>('all');
 
   useEffect(() => {
+    setError(null);
+    if (isEmployeeOnly) {
+      api<Workforce>('/dashboard/workforce')
+        .then(setWorkforce)
+        .catch((e) => setError(e.message));
+      return;
+    }
     api<Summary>('/dashboard/summary')
-      .then(setData)
+      .then(setSummary)
       .catch((e) => setError(e.message));
-  }, []);
+  }, [isEmployeeOnly]);
 
   if (error) {
     return <div className="card p-6 text-[var(--danger)]">{error}</div>;
   }
-  if (!data) {
+
+  if (isEmployeeOnly) {
+    if (!workforce) {
+      return <div className="text-[var(--text-muted)]">Loading dashboard…</div>;
+    }
+    return (
+      <div className="space-y-5">
+        <div>
+          <h1 className="brand-serif text-3xl">Dashboard</h1>
+          <p className="text-[var(--text-muted)] mt-1">
+            Team availability — who is free and who has a running task.
+          </p>
+        </div>
+        <div className="metric-grid">
+          <MetricGroup
+            title="Workforce"
+            rows={[
+              { label: 'Total employees', value: workforce.total },
+              { label: 'Free from task', value: workforce.freeFromTask },
+              { label: 'Busy on task', value: workforce.busyOnTask },
+            ]}
+          />
+        </div>
+        <EmployeeWorkforceBoard
+          rows={workforce.employeeTaskBoard}
+          freeFromTask={workforce.freeFromTask}
+          busyOnTask={workforce.busyOnTask}
+        />
+      </div>
+    );
+  }
+
+  if (!summary) {
     return <div className="text-[var(--text-muted)]">Loading dashboard…</div>;
   }
 
-  const employeeRows = data.employeeTaskBoard || [];
-  const filteredEmployees =
-    empFilter === 'free'
-      ? employeeRows.filter((e) => e.freeFromTask)
-      : empFilter === 'busy'
-        ? employeeRows.filter((e) => !e.freeFromTask)
-        : employeeRows;
+  const employeeRows = summary.employeeTaskBoard || [];
 
   return (
     <div className="space-y-5">
@@ -114,33 +144,36 @@ export function DashboardPage() {
         <MetricGroup
           title="Workforce"
           rows={[
-            { label: 'Total employees', value: data.employees.total },
-            { label: 'Free from task', value: data.employees.freeFromTask ?? 0 },
-            { label: 'Busy on task', value: data.employees.busyOnTask ?? 0 },
-            { label: 'Active', value: data.employees.active },
-            { label: 'Idle', value: data.employees.idle },
-            { label: 'Offline', value: data.employees.offline },
+            { label: 'Total employees', value: summary.employees.total },
+            { label: 'Free from task', value: summary.employees.freeFromTask ?? 0 },
+            { label: 'Busy on task', value: summary.employees.busyOnTask ?? 0 },
+            { label: 'Active', value: summary.employees.active },
+            { label: 'Idle', value: summary.employees.idle },
+            { label: 'Offline', value: summary.employees.offline },
           ]}
         />
         <MetricGroup
           title="Tasks"
           rows={[
-            { label: 'Total tasks', value: data.tasks.total },
-            { label: 'Pending', value: data.tasks.pending },
-            { label: 'In progress', value: data.tasks.inProgress },
-            { label: 'Completed', value: data.tasks.completed },
-            { label: 'Overdue', value: data.tasks.overdue },
+            { label: 'Total tasks', value: summary.tasks.total },
+            { label: 'Pending', value: summary.tasks.pending },
+            { label: 'In progress', value: summary.tasks.inProgress },
+            { label: 'Completed', value: summary.tasks.completed },
+            { label: 'Overdue', value: summary.tasks.overdue },
           ]}
         />
         <MetricGroup
           title="Activity"
           rows={[
-            { label: 'Screenshots today', value: data.screenshotsCapturedToday },
+            { label: 'Screenshots today', value: summary.screenshotsCapturedToday },
             {
               label: 'Team active hours (7d)',
-              value: (data.teamProductivitySummary.activeSeconds / 3600).toFixed(1),
+              value: (summary.teamProductivitySummary.activeSeconds / 3600).toFixed(1),
             },
-            { label: 'Tasks completed (7d)', value: data.teamProductivitySummary.tasksCompleted },
+            {
+              label: 'Tasks completed (7d)',
+              value: summary.teamProductivitySummary.tasksCompleted,
+            },
           ]}
         />
       </div>
@@ -148,14 +181,14 @@ export function DashboardPage() {
       <div className="grid xl:grid-cols-2 gap-4">
         <div className="card p-4">
           <h2 className="font-semibold mb-3">Task completion</h2>
-          {data.tasks.byStatus.length === 0 ? (
+          {summary.tasks.byStatus.length === 0 ? (
             <div className="h-56 grid place-items-center text-sm text-[var(--text-muted)]">
               No task status data yet.
             </div>
           ) : (
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.tasks.byStatus}>
+                <BarChart data={summary.tasks.byStatus}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="status" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
                   <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
@@ -169,14 +202,14 @@ export function DashboardPage() {
 
         <div className="card p-4">
           <h2 className="font-semibold mb-3">Employee activity (7d)</h2>
-          {data.employeeActivityChart.length === 0 ? (
+          {summary.employeeActivityChart.length === 0 ? (
             <div className="h-56 grid place-items-center text-sm text-[var(--text-muted)]">
               No activity recorded in the last 7 days.
             </div>
           ) : (
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.employeeActivityChart}>
+                <BarChart data={summary.employeeActivityChart}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="date" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
                   <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
@@ -190,77 +223,17 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="card table-card">
-        <div className="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="font-semibold">All employees</div>
-            <div className="text-sm text-[var(--text-muted)]">
-              Free from task = no running / in-progress task.
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ['all', `All (${employeeRows.length})`],
-                ['free', `Free (${data.employees.freeFromTask ?? 0})`],
-                ['busy', `Busy (${data.employees.busyOnTask ?? 0})`],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={`btn text-sm ${empFilter === key ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setEmpFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {filteredEmployees.length === 0 ? (
-          <div className="empty-state">
-            <strong>No employees in this filter</strong>
-            Try All or Free from task.
-          </div>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Designation</th>
-                <th>Department</th>
-                <th>Availability</th>
-                <th>Running task</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredEmployees.map((e) => (
-                <tr key={e.id}>
-                  <td>{e.employeeCode}</td>
-                  <td>{e.fullName}</td>
-                  <td>{e.email}</td>
-                  <td>{e.designation || '—'}</td>
-                  <td>{e.department || '—'}</td>
-                  <td>
-                    <span className={`badge ${e.freeFromTask ? 'status-ok' : 'status-review'}`}>
-                      {e.freeFromTask ? 'Free from task' : 'Busy'}
-                    </span>
-                  </td>
-                  <td>{e.runningTask?.title || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <EmployeeWorkforceBoard
+        rows={employeeRows}
+        freeFromTask={summary.employees.freeFromTask ?? 0}
+        busyOnTask={summary.employees.busyOnTask ?? 0}
+      />
 
       <div className="card table-card">
         <div className="px-4 py-3 border-b border-[var(--border)] font-semibold">
           Device health
         </div>
-        {data.deviceHealth.length === 0 ? (
+        {summary.deviceHealth.length === 0 ? (
           <div className="empty-state">
             <strong>No devices enrolled yet</strong>
             Desktop agents appear here after enrollment.
@@ -275,7 +248,7 @@ export function DashboardPage() {
               </tr>
             </thead>
             <tbody>
-              {data.deviceHealth.map((d, i) => (
+              {summary.deviceHealth.map((d, i) => (
                 <tr key={`${d.deviceName}-${i}`}>
                   <td>{d.deviceName}</td>
                   <td>

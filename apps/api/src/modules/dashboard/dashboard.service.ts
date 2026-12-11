@@ -37,9 +37,6 @@ export class DashboardService {
       devices,
       recentActivity,
       taskByStatus,
-      allEmployees,
-      runningAssignments,
-      activeTimers,
     ] = await Promise.all([
       this.prisma.employeeProfile.count({ where: NON_ADMIN_EMPLOYEE_WHERE }),
       this.prisma.monitoringDevice.count({
@@ -117,6 +114,53 @@ export class DashboardService {
         where: { deletedAt: null },
         _count: { _all: true },
       }),
+    ]);
+
+    const online =
+      activeEmployees + idleEmployees + lockedEmployees + pausedEmployees;
+    const offlineEmployees = Math.max(0, totalEmployees - online);
+    const workforce = await this.workforce();
+
+    return {
+      employees: {
+        total: totalEmployees,
+        active: activeEmployees,
+        idle: idleEmployees,
+        locked: lockedEmployees,
+        paused: pausedEmployees,
+        offline: offlineEmployees,
+        freeFromTask: workforce.freeFromTask,
+        busyOnTask: workforce.busyOnTask,
+      },
+      tasks: {
+        total: totalTasks,
+        pending: pendingTasks,
+        inProgress: inProgressTasks,
+        completed: completedTasks,
+        overdue: overdueTasks,
+        byStatus: taskByStatus.map((row) => ({
+          status: row.status,
+          count: row._count._all,
+        })),
+      },
+      screenshotsCapturedToday: screenshotsToday,
+      deviceHealth: devices.map((d) => ({
+        ...d,
+        healthy: d.lastHeartbeatAt ? d.lastHeartbeatAt >= offlineThreshold : false,
+      })),
+      employeeActivityChart: this.aggregateActivity(recentActivity),
+      teamProductivitySummary: {
+        activeSeconds: recentActivity.reduce((s, r) => s + r.activeSeconds, 0),
+        idleSeconds: recentActivity.reduce((s, r) => s + r.idleSeconds, 0),
+        tasksCompleted: recentActivity.reduce((s, r) => s + r.tasksCompleted, 0),
+      },
+      employeeTaskBoard: workforce.employeeTaskBoard,
+    };
+  }
+
+  /** Employee-safe board: all non-admin employees + free/busy from running tasks. */
+  async workforce() {
+    const [allEmployees, runningAssignments, activeTimers] = await Promise.all([
       this.prisma.employeeProfile.findMany({
         where: NON_ADMIN_EMPLOYEE_WHERE,
         select: {
@@ -152,10 +196,6 @@ export class DashboardService {
       }),
     ]);
 
-    const online =
-      activeEmployees + idleEmployees + lockedEmployees + pausedEmployees;
-    const offlineEmployees = Math.max(0, totalEmployees - online);
-
     const runningByEmployee = new Map<
       string,
       { id: string; title: string; status: TaskStatus }
@@ -186,41 +226,12 @@ export class DashboardService {
         runningTask,
       };
     });
-    const freeFromTaskCount = employeeTaskBoard.filter((e) => e.freeFromTask).length;
+    const freeFromTask = employeeTaskBoard.filter((e) => e.freeFromTask).length;
 
     return {
-      employees: {
-        total: totalEmployees,
-        active: activeEmployees,
-        idle: idleEmployees,
-        locked: lockedEmployees,
-        paused: pausedEmployees,
-        offline: offlineEmployees,
-        freeFromTask: freeFromTaskCount,
-        busyOnTask: Math.max(0, totalEmployees - freeFromTaskCount),
-      },
-      tasks: {
-        total: totalTasks,
-        pending: pendingTasks,
-        inProgress: inProgressTasks,
-        completed: completedTasks,
-        overdue: overdueTasks,
-        byStatus: taskByStatus.map((row) => ({
-          status: row.status,
-          count: row._count._all,
-        })),
-      },
-      screenshotsCapturedToday: screenshotsToday,
-      deviceHealth: devices.map((d) => ({
-        ...d,
-        healthy: d.lastHeartbeatAt ? d.lastHeartbeatAt >= offlineThreshold : false,
-      })),
-      employeeActivityChart: this.aggregateActivity(recentActivity),
-      teamProductivitySummary: {
-        activeSeconds: recentActivity.reduce((s, r) => s + r.activeSeconds, 0),
-        idleSeconds: recentActivity.reduce((s, r) => s + r.idleSeconds, 0),
-        tasksCompleted: recentActivity.reduce((s, r) => s + r.tasksCompleted, 0),
-      },
+      total: employeeTaskBoard.length,
+      freeFromTask,
+      busyOnTask: Math.max(0, employeeTaskBoard.length - freeFromTask),
       employeeTaskBoard,
     };
   }

@@ -50,7 +50,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { theme, toggle } = useTheme();
 
   const links = [
-    ...adminLinks.filter((l) => hasPermission(l.permission)),
+    ...(isEmployeeOnly ? [{ to: '/home', label: 'Dashboard' }] : []),
+    ...adminLinks.filter((l) => {
+      if (isEmployeeOnly && l.to === '/home') return false;
+      return hasPermission(l.permission);
+    }),
     ...(isEmployeeOnly ? [{ to: '/activity', label: 'My Activity' }] : []),
   ];
 
