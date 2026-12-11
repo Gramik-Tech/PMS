@@ -14,7 +14,9 @@ export type EmployeeTaskRow = {
   taskTitle?: string | null;
   workingHoursCompleted?: number;
   workingHoursCompletedSec?: number;
+  workingHoursTodayBaseSec?: number;
   currentTimerStartedAt?: string | null;
+  dayStartedAt?: string | null;
   runningTask?: {
     id: string;
     title: string;
@@ -32,23 +34,18 @@ function formatDuration(totalSec: number) {
   return `${m}m ${String(s).padStart(2, '0')}s`;
 }
 
-function formatHours(hours?: number, sec?: number) {
-  if (typeof sec === 'number' && sec > 0) return formatDuration(sec);
-  if (typeof hours === 'number' && hours > 0) {
-    return formatDuration(Math.round(hours * 3600));
-  }
-  return '0m 00s';
+function useNow(enabled: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!enabled) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [enabled]);
+  return now;
 }
 
 function LiveTimer({ startedAt }: { startedAt?: string | null }) {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!startedAt) return;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [startedAt]);
-
+  const now = useNow(Boolean(startedAt));
   if (!startedAt) return <span className="text-[var(--text-muted)]">—</span>;
 
   const elapsedSec = Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 1000));
@@ -56,6 +53,29 @@ function LiveTimer({ startedAt }: { startedAt?: string | null }) {
     <span className="font-semibold tabular-nums text-[var(--accent)]">
       {formatDuration(elapsedSec)}
     </span>
+  );
+}
+
+/** Today closed sessions + live portion of current running timer. */
+function WorkingHoursToday({
+  baseSec = 0,
+  timerStartedAt,
+  dayStartedAt,
+}: {
+  baseSec?: number;
+  timerStartedAt?: string | null;
+  dayStartedAt?: string | null;
+}) {
+  const now = useNow(Boolean(timerStartedAt));
+  let liveSec = 0;
+  if (timerStartedAt) {
+    const startMs = new Date(timerStartedAt).getTime();
+    const dayMs = dayStartedAt ? new Date(dayStartedAt).getTime() : startMs;
+    const from = Math.max(startMs, dayMs);
+    liveSec = Math.max(0, Math.floor((now - from) / 1000));
+  }
+  return (
+    <span className="tabular-nums">{formatDuration(baseSec + liveSec)}</span>
   );
 }
 
@@ -131,7 +151,11 @@ export function EmployeeWorkforceBoard({
                 <td>{e.projectName || e.runningTask?.projectName || '—'}</td>
                 <td>{e.taskTitle || e.runningTask?.title || '—'}</td>
                 <td>
-                  {formatHours(e.workingHoursCompleted, e.workingHoursCompletedSec)}
+                  <WorkingHoursToday
+                    baseSec={e.workingHoursTodayBaseSec ?? 0}
+                    timerStartedAt={e.currentTimerStartedAt}
+                    dayStartedAt={e.dayStartedAt}
+                  />
                 </td>
                 <td>
                   <LiveTimer startedAt={e.currentTimerStartedAt} />

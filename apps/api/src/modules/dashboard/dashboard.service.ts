@@ -158,8 +158,31 @@ export class DashboardService {
     };
   }
 
+  private startOfTodayIst(now = new Date()) {
+    const dateStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+    return new Date(`${dateStr}T00:00:00+05:30`);
+  }
+
+  private secondsOverlappingToday(
+    startedAt: Date,
+    endedAt: Date,
+    startOfDay: Date,
+  ) {
+    const start = startedAt > startOfDay ? startedAt : startOfDay;
+    if (endedAt <= start) return 0;
+    return Math.max(0, Math.floor((endedAt.getTime() - start.getTime()) / 1000));
+  }
+
   /** Employee-safe board: all non-admin employees + free/busy from running tasks. */
   async workforce() {
+    const now = new Date();
+    const startOfDay = this.startOfTodayIst(now);
+
     const allEmployees = await this.prisma.employeeProfile.findMany({
       where: NON_ADMIN_EMPLOYEE_WHERE,
       select: {
@@ -175,7 +198,13 @@ export class DashboardService {
 
     const ids = allEmployees.map((e) => e.id);
     if (!ids.length) {
-      return { total: 0, freeFromTask: 0, busyOnTask: 0, employeeTaskBoard: [] };
+      return {
+        total: 0,
+        freeFromTask: 0,
+        busyOnTask: 0,
+        dayStartedAt: startOfDay.toISOString(),
+        employeeTaskBoard: [],
+      };
     }
 
     const taskSelect = {
@@ -186,45 +215,51 @@ export class DashboardService {
       project: { select: { id: true, name: true } },
     } as const;
 
-    const [runningAssignments, activeTimers, completedByEmpTask, totalCompletedByEmp] =
-      await Promise.all([
-        this.prisma.itTaskAssignment.findMany({
-          where: {
-            employeeId: { in: ids },
-            task: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
-          },
-          select: {
-            employeeId: true,
-            task: { select: taskSelect },
-          },
-          orderBy: { assignedAt: 'desc' },
-        }),
-        this.prisma.itTaskWorkSession.findMany({
-          where: {
-            employeeId: { in: ids },
-            isActive: true,
-            task: { deletedAt: null },
-          },
-          select: {
-            employeeId: true,
-            startedAt: true,
-            durationSec: true,
-            taskId: true,
-            task: { select: taskSelect },
-          },
-          orderBy: { startedAt: 'desc' },
-        }),
-        this.prisma.itTaskWorkSession.groupBy({
-          by: ['employeeId', 'taskId'],
-          where: { employeeId: { in: ids }, isActive: false },
-          _sum: { durationSec: true },
-        }),
-        this.prisma.itTaskWorkSession.groupBy({
-          by: ['employeeId'],
-          where: { employeeId: { in: ids }, isActive: false },
-          _sum: { durationSec: true },
-        }),
-      ]);
+    const [runningAssignments, activeTimers, todaySessions] = await Promise.all([
+      this.prisma.itTaskAssignment.findMany({
+        where: {
+          employeeId: { in: ids },
+          task: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
+        },
+        select: {
+          employeeId: true,
+          task: { select: taskSelect },
+        },
+        orderBy: { assignedAt: 'desc' },
+      }),
+      this.prisma.itTaskWorkSession.findMany({
+        where: {
+          employeeId: { in: ids },
+          isActive: true,
+          task: { deletedAt: null },
+        },
+        select: {
+          employeeId: true,
+          startedAt: true,
+          durationSec: true,
+          taskId: true,
+          task: { select: taskSelect },
+        },
+        orderBy: { startedAt: 'desc' },
+      }),
+      this.prisma.itTaskWorkSession.findMany({
+        where: {
+          employeeId: { in: ids },
+          OR: [
+            { startedAt: { gte: startOfDay } },
+            { endedAt: { gte: startOfDay } },
+            { isActive: true },
+          ],
+        },
+        select: {
+          employeeId: true,
+          startedAt: true,
+          endedAt: true,
+          durationSec: true,
+          isActive: true,
+        },
+      }),
+    ]);
 
     type TaskInfo = {
       id: string;
@@ -255,17 +290,16 @@ export class DashboardService {
       }
     }
 
-    const completedTaskHours = new Map<string, number>();
-    for (const row of completedByEmpTask) {
-      completedTaskHours.set(
-        `${row.employeeId}:${row.taskId}`,
-        row._sum.durationSec || 0,
+    // Closed sessions today only — active timer is added live on the UI.
+    const todayClosedSecByEmployee = new Map<string, number>();
+    for (const row of todaySessions) {
+      if (row.isActive) continue;
+      const endedAt = row.endedAt || row.startedAt;
+      const sec = this.secondsOverlappingToday(row.startedAt, endedAt, startOfDay);
+      todayClosedSecByEmployee.set(
+        row.employeeId,
+        (todayClosedSecByEmployee.get(row.employeeId) || 0) + sec,
       );
-    }
-
-    const completedTotalHours = new Map<string, number>();
-    for (const row of totalCompletedByEmp) {
-      completedTotalHours.set(row.employeeId, row._sum.durationSec || 0);
     }
 
     const employeeTaskBoard = allEmployees.map((emp) => {
@@ -273,10 +307,11 @@ export class DashboardService {
       const assigned = assignmentByEmployee.get(emp.id) || null;
       const currentTask = timer?.task || assigned || null;
       const freeFromTask = !currentTask;
-      const completedSecForTask = currentTask
-        ? completedTaskHours.get(`${emp.id}:${currentTask.id}`) || 0
+      const todayClosedSec = todayClosedSecByEmployee.get(emp.id) || 0;
+      const activeTodaySec = timer
+        ? this.secondsOverlappingToday(timer.startedAt, now, startOfDay)
         : 0;
-      const completedSecTotal = completedTotalHours.get(emp.id) || 0;
+      const workingHoursCompletedSec = todayClosedSec + activeTodaySec;
 
       return {
         id: emp.id,
@@ -298,11 +333,12 @@ export class DashboardService {
               projectName: currentTask.project?.name || null,
             }
           : null,
-        workingHoursCompletedSec: currentTask ? completedSecForTask : completedSecTotal,
-        workingHoursCompleted: Number(
-          ((currentTask ? completedSecForTask : completedSecTotal) / 3600).toFixed(2),
-        ),
+        // Closed sessions today; UI adds live active-timer seconds.
+        workingHoursTodayBaseSec: todayClosedSec,
+        workingHoursCompletedSec,
+        workingHoursCompleted: Number((workingHoursCompletedSec / 3600).toFixed(2)),
         currentTimerStartedAt: timer?.startedAt?.toISOString() || null,
+        dayStartedAt: startOfDay.toISOString(),
       };
     });
     const freeFromTask = employeeTaskBoard.filter((e) => e.freeFromTask).length;
@@ -311,6 +347,7 @@ export class DashboardService {
       total: employeeTaskBoard.length,
       freeFromTask,
       busyOnTask: Math.max(0, employeeTaskBoard.length - freeFromTask),
+      dayStartedAt: startOfDay.toISOString(),
       employeeTaskBoard,
     };
   }
