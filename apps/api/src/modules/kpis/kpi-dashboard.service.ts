@@ -70,6 +70,21 @@ export class KpiDashboardService {
     }
   }
 
+  /** Regular employees (no write/review) may only see their own performance. */
+  private isSelfOnly(user: AuthUser) {
+    return (
+      !user.permissions.includes('kpi.write') && !user.permissions.includes('kpi.review')
+    );
+  }
+
+  private scopedQuery(user: AuthUser, q: DashboardQueryDto): DashboardQueryDto {
+    if (!this.isSelfOnly(user)) return q;
+    if (!user.employeeId) {
+      throw new ForbiddenException('Employee profile required for KPI dashboard');
+    }
+    return { ...q, employeeId: user.employeeId };
+  }
+
   private range(q: DashboardQueryDto) {
     return resolveDateRange({
       preset: q.preset,
@@ -97,11 +112,14 @@ export class KpiDashboardService {
 
   async filters(user: AuthUser, q: DashboardQueryDto) {
     this.assertRead(user);
-    const location = this.parseLocation(q.location);
+    const scoped = this.scopedQuery(user, q);
+    const selfOnly = this.isSelfOnly(user);
+    const location = selfOnly ? undefined : this.parseLocation(scoped.location);
     const [employees, departments, projects, locations] = await Promise.all([
       this.prisma.employeeProfile.findMany({
         where: {
           ...WORKFORCE_WHERE,
+          ...(selfOnly && user.employeeId ? { id: user.employeeId } : {}),
           ...(location ? { location } : {}),
         },
         select: {
@@ -158,6 +176,8 @@ export class KpiDashboardService {
       ticketStatuses: ['Open', 'Assigned', 'Running', 'Closed', 'Overdue'],
       defaultPreset: 'today',
       timezone: 'Asia/Kolkata',
+      selfOnly,
+      lockedEmployeeId: selfOnly ? user.employeeId || null : null,
     };
   }
 
@@ -415,35 +435,48 @@ export class KpiDashboardService {
 
   async summary(user: AuthUser, q: DashboardQueryDto) {
     this.assertRead(user);
-    const range = this.range(q);
+    const scoped = this.scopedQuery(user, q);
+    const selfOnly = this.isSelfOnly(user);
+    const range = this.range(scoped);
     const now = new Date();
-    const employees = await this.loadEmployees(q);
+    const employees = await this.loadEmployees(scoped);
     const ids = employees.map((e) => e.id);
     const [workSec, taskStats, ticketStats, lastUpdate, guestClosed, guestOpen, guestRunning] =
       await Promise.all([
         this.workSecondsByEmployee(ids, range.from, range.to, now),
-        this.taskStatsByEmployee(ids, range.from, range.to, q, false),
-        this.taskStatsByEmployee(ids, range.from, range.to, q, true),
+        this.taskStatsByEmployee(ids, range.from, range.to, scoped, false),
+        this.taskStatsByEmployee(ids, range.from, range.to, scoped, true),
         this.lastWorkUpdates(ids),
-        this.prisma.guestTicket.count({
-          where: {
-            status: { in: CLOSED_GUEST },
-            OR: [
-              { resolvedAt: { gte: range.from, lte: range.to } },
-              { AND: [{ resolvedAt: null }, { updatedAt: { gte: range.from, lte: range.to } }] },
-            ],
-          },
-        }),
-        this.prisma.guestTicket.count({
-          where: { status: GuestTicketStatus.OPEN },
-        }),
-        this.prisma.guestTicket.count({
-          where: {
-            status: {
-              in: [GuestTicketStatus.IN_PROGRESS, GuestTicketStatus.WAITING_ON_GUEST],
-            },
-          },
-        }),
+        selfOnly
+          ? Promise.resolve(0)
+          : this.prisma.guestTicket.count({
+              where: {
+                status: { in: CLOSED_GUEST },
+                OR: [
+                  { resolvedAt: { gte: range.from, lte: range.to } },
+                  {
+                    AND: [
+                      { resolvedAt: null },
+                      { updatedAt: { gte: range.from, lte: range.to } },
+                    ],
+                  },
+                ],
+              },
+            }),
+        selfOnly
+          ? Promise.resolve(0)
+          : this.prisma.guestTicket.count({
+              where: { status: GuestTicketStatus.OPEN },
+            }),
+        selfOnly
+          ? Promise.resolve(0)
+          : this.prisma.guestTicket.count({
+              where: {
+                status: {
+                  in: [GuestTicketStatus.IN_PROGRESS, GuestTicketStatus.WAITING_ON_GUEST],
+                },
+              },
+            }),
       ]);
 
     const metrics = this.buildEmployeeMetrics(
@@ -519,15 +552,20 @@ export class KpiDashboardService {
 
   async locationPerformance(user: AuthUser, q: DashboardQueryDto) {
     this.assertRead(user);
-    const range = this.range(q);
-    const summary = await this.summary(user, { ...q, location: undefined, employeeId: undefined });
-    const employees = await this.loadEmployees({ ...q, location: undefined, employeeId: undefined });
+    const scoped = this.scopedQuery(user, q);
+    const selfOnly = this.isSelfOnly(user);
+    const teamQ = selfOnly
+      ? scoped
+      : ({ ...scoped, location: undefined, employeeId: undefined } as DashboardQueryDto);
+    const range = this.range(scoped);
+    const summary = await this.summary(user, teamQ);
+    const employees = await this.loadEmployees(teamQ);
     const ids = employees.map((e) => e.id);
     const now = new Date();
     const [workSec, taskStats, ticketStats, lastUpdate] = await Promise.all([
       this.workSecondsByEmployee(ids, range.from, range.to, now),
-      this.taskStatsByEmployee(ids, range.from, range.to, q, false),
-      this.taskStatsByEmployee(ids, range.from, range.to, q, true),
+      this.taskStatsByEmployee(ids, range.from, range.to, teamQ, false),
+      this.taskStatsByEmployee(ids, range.from, range.to, teamQ, true),
       this.lastWorkUpdates(ids),
     ]);
     const metrics = this.buildEmployeeMetrics(
@@ -597,14 +635,15 @@ export class KpiDashboardService {
 
   async employeePerformance(user: AuthUser, q: DashboardQueryDto) {
     this.assertRead(user);
-    const range = this.range(q);
-    const employees = await this.loadEmployees(q);
+    const scoped = this.scopedQuery(user, q);
+    const range = this.range(scoped);
+    const employees = await this.loadEmployees(scoped);
     const ids = employees.map((e) => e.id);
     const now = new Date();
     const [workSec, taskStats, ticketStats, lastUpdate] = await Promise.all([
       this.workSecondsByEmployee(ids, range.from, range.to, now),
-      this.taskStatsByEmployee(ids, range.from, range.to, q, false),
-      this.taskStatsByEmployee(ids, range.from, range.to, q, true),
+      this.taskStatsByEmployee(ids, range.from, range.to, scoped, false),
+      this.taskStatsByEmployee(ids, range.from, range.to, scoped, true),
       this.lastWorkUpdates(ids),
     ]);
     let metrics = this.buildEmployeeMetrics(
@@ -617,8 +656,8 @@ export class KpiDashboardService {
       lastUpdate,
     );
 
-    if (q.search) {
-      const s = q.search.toLowerCase();
+    if (scoped.search) {
+      const s = scoped.search.toLowerCase();
       metrics = metrics.filter(
         (m) =>
           m.name.toLowerCase().includes(s) ||
@@ -628,8 +667,8 @@ export class KpiDashboardService {
       );
     }
 
-    const sortBy = q.sortBy || 'hours';
-    const dir = q.sortDir === 'asc' ? 1 : -1;
+    const sortBy = scoped.sortBy || 'hours';
+    const dir = scoped.sortDir === 'asc' ? 1 : -1;
     metrics.sort((a, b) => {
       const av =
         sortBy === 'name'
@@ -660,8 +699,8 @@ export class KpiDashboardService {
     });
 
     const ranked = metrics.map((m, idx) => ({ rank: idx + 1, ...m }));
-    const page = q.page || 1;
-    const pageSize = q.pageSize || 20;
+    const page = scoped.page || 1;
+    const pageSize = scoped.pageSize || 20;
     const start = (page - 1) * pageSize;
     const items = ranked.slice(start, start + pageSize);
 
@@ -682,8 +721,9 @@ export class KpiDashboardService {
 
   async leaderboard(user: AuthUser, q: DashboardQueryDto) {
     this.assertRead(user);
+    const scoped = this.scopedQuery(user, q);
     const data = await this.employeePerformance(user, {
-      ...q,
+      ...scoped,
       page: 1,
       pageSize: 500,
       sortBy:
@@ -717,8 +757,9 @@ export class KpiDashboardService {
 
   async workingHours(user: AuthUser, q: DashboardQueryDto) {
     this.assertRead(user);
-    const range = this.range(q);
-    const employees = await this.loadEmployees(q);
+    const scoped = this.scopedQuery(user, q);
+    const range = this.range(scoped);
+    const employees = await this.loadEmployees(scoped);
     const ids = employees.map((e) => e.id);
     const now = new Date();
     const workSec = await this.workSecondsByEmployee(ids, range.from, range.to, now);
@@ -790,17 +831,18 @@ export class KpiDashboardService {
 
   async tasks(user: AuthUser, q: DashboardQueryDto) {
     this.assertRead(user);
-    const range = this.range(q);
-    const page = q.page || 1;
-    const pageSize = q.pageSize || 20;
-    const employeeIds = q.employeeId
-      ? [q.employeeId]
-      : (await this.loadEmployees(q)).map((e) => e.id);
+    const scoped = this.scopedQuery(user, q);
+    const range = this.range(scoped);
+    const page = scoped.page || 1;
+    const pageSize = scoped.pageSize || 20;
+    const employeeIds = scoped.employeeId
+      ? [scoped.employeeId]
+      : (await this.loadEmployees(scoped)).map((e) => e.id);
 
     const tasks = await this.prisma.itTask.findMany({
       where: {
         deletedAt: null,
-        ...(q.projectId ? { projectId: q.projectId } : {}),
+        ...(scoped.projectId ? { projectId: scoped.projectId } : {}),
         assignments: employeeIds.length
           ? { some: { employeeId: { in: employeeIds }, isPrimary: true } }
           : undefined,
@@ -873,11 +915,11 @@ export class KpiDashboardService {
       };
     });
 
-    if (q.taskStatus) {
-      rows = rows.filter((r) => r.uiStatus.toLowerCase() === q.taskStatus!.toLowerCase());
+    if (scoped.taskStatus) {
+      rows = rows.filter((r) => r.uiStatus.toLowerCase() === scoped.taskStatus!.toLowerCase());
     }
-    if (q.search) {
-      const s = q.search.toLowerCase();
+    if (scoped.search) {
+      const s = scoped.search.toLowerCase();
       rows = rows.filter(
         (r) =>
           r.title.toLowerCase().includes(s) ||
@@ -924,29 +966,33 @@ export class KpiDashboardService {
 
   async tickets(user: AuthUser, q: DashboardQueryDto) {
     this.assertRead(user);
-    const range = this.range(q);
-    const page = q.page || 1;
-    const pageSize = q.pageSize || 20;
+    const scoped = this.scopedQuery(user, q);
+    const selfOnly = this.isSelfOnly(user);
+    const range = this.range(scoped);
+    const page = scoped.page || 1;
+    const pageSize = scoped.pageSize || 20;
     const now = new Date();
 
-    const taskData = await this.tasks(user, { ...q, page: 1, pageSize: 500 });
+    const taskData = await this.tasks(user, { ...scoped, page: 1, pageSize: 500 });
     // Prefer categorized tickets; otherwise use all IT tasks as ticket workflow items
     const hasCategorized = taskData.items.some((t) => isTicketCategory(t.category));
     const itTickets = hasCategorized
       ? taskData.items.filter((t) => isTicketCategory(t.category))
       : taskData.items;
 
-    const guestTickets = await this.prisma.guestTicket.findMany({
-      where: {
-        OR: [
-          { createdAt: { gte: range.from, lte: range.to } },
-          { resolvedAt: { gte: range.from, lte: range.to } },
-          { status: { notIn: CLOSED_GUEST } },
-        ],
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 500,
-    });
+    const guestTickets = selfOnly
+      ? []
+      : await this.prisma.guestTicket.findMany({
+          where: {
+            OR: [
+              { createdAt: { gte: range.from, lte: range.to } },
+              { resolvedAt: { gte: range.from, lte: range.to } },
+              { status: { notIn: CLOSED_GUEST } },
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 500,
+        });
 
     const guestRows = guestTickets.map((g) => {
       const closed = CLOSED_GUEST.includes(g.status);
@@ -1004,11 +1050,11 @@ export class KpiDashboardService {
     }));
 
     let rows = [...itRows, ...guestRows];
-    if (q.ticketStatus) {
-      rows = rows.filter((r) => r.uiStatus.toLowerCase() === q.ticketStatus!.toLowerCase());
+    if (scoped.ticketStatus) {
+      rows = rows.filter((r) => r.uiStatus.toLowerCase() === scoped.ticketStatus!.toLowerCase());
     }
-    if (q.search) {
-      const s = q.search.toLowerCase();
+    if (scoped.search) {
+      const s = scoped.search.toLowerCase();
       rows = rows.filter(
         (r) =>
           r.subject.toLowerCase().includes(s) ||
@@ -1060,7 +1106,11 @@ export class KpiDashboardService {
 
   async employeeDetail(user: AuthUser, employeeId: string, q: DashboardQueryDto) {
     this.assertRead(user);
-    const range = this.range(q);
+    if (this.isSelfOnly(user) && user.employeeId !== employeeId) {
+      throw new ForbiddenException('You can only view your own performance');
+    }
+    const scoped = this.scopedQuery(user, { ...q, employeeId });
+    const range = this.range(scoped);
     const emp = await this.prisma.employeeProfile.findFirst({
       where: { id: employeeId, deletedAt: null },
       include: {
@@ -1070,7 +1120,7 @@ export class KpiDashboardService {
     });
     if (!emp) throw new NotFoundException('Employee not found');
 
-    const perf = await this.employeePerformance(user, { ...q, employeeId });
+    const perf = await this.employeePerformance(user, { ...scoped, employeeId });
     const row = perf.items[0];
     const now = new Date();
     const sessions = await this.prisma.itTaskWorkSession.findMany({
@@ -1087,8 +1137,8 @@ export class KpiDashboardService {
       take: 100,
     });
 
-    const tasks = await this.tasks(user, { ...q, employeeId, page: 1, pageSize: 50 });
-    const tickets = await this.tickets(user, { ...q, employeeId, page: 1, pageSize: 50 });
+    const tasks = await this.tasks(user, { ...scoped, employeeId, page: 1, pageSize: 50 });
+    const tickets = await this.tickets(user, { ...scoped, employeeId, page: 1, pageSize: 50 });
     const checkIns = await this.prisma.workCheckIn.findMany({
       where: {
         employeeId,

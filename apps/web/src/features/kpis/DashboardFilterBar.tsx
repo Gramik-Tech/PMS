@@ -21,6 +21,7 @@ export function DashboardFilterBar({
   onReset: () => void;
   onRefresh: () => void;
 }) {
+  const selfOnly = Boolean(options?.selfOnly);
   const employees = (options?.employees || []).filter((e) =>
     draft.location ? e.location === draft.location : true,
   );
@@ -31,6 +32,7 @@ export function DashboardFilterBar({
         <div className="text-xs text-[var(--text-muted)]">
           Timezone Asia/Kolkata
           {filters.preset === 'today' ? ' · Default: Today' : ''}
+          {selfOnly ? ' · Showing your performance only' : ''}
           {lastUpdated ? ` · Last updated ${new Date(lastUpdated).toLocaleTimeString('en-IN')}` : ''}
         </div>
         <button className="btn btn-ghost" onClick={onRefresh} disabled={loading}>
@@ -84,57 +86,73 @@ export function DashboardFilterBar({
             </label>
           </>
         ) : null}
-        <label className="text-xs text-[var(--text-muted)] space-y-1">
-          Location
-          <select
-            className="input w-full"
-            value={draft.location}
-            onChange={(e) =>
-              onDraftChange({
-                ...draft,
-                location: e.target.value,
-                employeeId: '',
-              })
-            }
-          >
-            <option value="">All Locations</option>
-            {(options?.locations || []).map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-[var(--text-muted)] space-y-1">
-          Employee
-          <select
-            className="input w-full"
-            value={draft.employeeId}
-            onChange={(e) => onDraftChange({ ...draft, employeeId: e.target.value })}
-          >
-            <option value="">All Employees</option>
-            {employees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-[var(--text-muted)] space-y-1">
-          Department
-          <select
-            className="input w-full"
-            value={draft.departmentId}
-            onChange={(e) => onDraftChange({ ...draft, departmentId: e.target.value })}
-          >
-            <option value="">All Departments</option>
-            {(options?.departments || []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!selfOnly ? (
+          <label className="text-xs text-[var(--text-muted)] space-y-1">
+            Location
+            <select
+              className="input w-full"
+              value={draft.location}
+              onChange={(e) =>
+                onDraftChange({
+                  ...draft,
+                  location: e.target.value,
+                  employeeId: '',
+                })
+              }
+            >
+              <option value="">All Locations</option>
+              {(options?.locations || []).map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {!selfOnly ? (
+          <label className="text-xs text-[var(--text-muted)] space-y-1">
+            Employee
+            <select
+              className="input w-full"
+              value={draft.employeeId}
+              onChange={(e) => onDraftChange({ ...draft, employeeId: e.target.value })}
+            >
+              <option value="">All Employees</option>
+              {employees.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label className="text-xs text-[var(--text-muted)] space-y-1">
+            Employee
+            <input
+              className="input w-full"
+              disabled
+              value={employees[0]?.name || 'You'}
+              readOnly
+            />
+          </label>
+        )}
+        {!selfOnly ? (
+          <label className="text-xs text-[var(--text-muted)] space-y-1">
+            Department
+            <select
+              className="input w-full"
+              value={draft.departmentId}
+              onChange={(e) => onDraftChange({ ...draft, departmentId: e.target.value })}
+            >
+              <option value="">All Departments</option>
+              {(options?.departments || []).map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className="text-xs text-[var(--text-muted)] space-y-1">
           Project
           <select

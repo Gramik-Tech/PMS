@@ -44,12 +44,18 @@ function getTokens() {
 
 export function KpisPage() {
   const { push } = useToast();
-  const { hasPermission } = useAuth();
+  const { hasPermission, isEmployeeOnly, user } = useAuth();
   const canWrite = hasPermission('kpi.write');
 
   const visibleTabs = useMemo(
-    () => DASHBOARD_TABS.filter((t) => (t === 'Library' ? canWrite : true)),
-    [canWrite],
+    () =>
+      DASHBOARD_TABS.filter((t) => {
+        if (t === 'Library') return canWrite;
+        // Employees only see their own performance — hide team-wide boards.
+        if (isEmployeeOnly && (t === 'Employees' || t === 'Locations')) return false;
+        return true;
+      }),
+    [canWrite, isEmployeeOnly],
   );
 
   const [tab, setTab] = useState<DashTab>('Overview');
@@ -91,6 +97,19 @@ export function KpisPage() {
   const loadFilters = useCallback(async () => {
     const data = await api<FilterOptions>(`/kpis/dashboard/filters?${buildQuery(filters)}`);
     setOptions(data);
+    // Lock regular employees to their own profile even if a stale filter is present.
+    if (data.selfOnly && data.lockedEmployeeId) {
+      setFilters((prev) =>
+        prev.employeeId === data.lockedEmployeeId
+          ? prev
+          : { ...prev, employeeId: data.lockedEmployeeId || '' },
+      );
+      setDraft((prev) =>
+        prev.employeeId === data.lockedEmployeeId
+          ? prev
+          : { ...prev, employeeId: data.lockedEmployeeId || '' },
+      );
+    }
   }, [filters]);
 
   const loadOverview = useCallback(async () => {
@@ -192,6 +211,10 @@ export function KpisPage() {
   }, [refresh, tab]);
 
   async function openEmployee(id: string) {
+    if (isEmployeeOnly && user?.employee?.id && id !== user.employee.id) {
+      push('You can only view your own performance');
+      return;
+    }
     setDetailOpen(true);
     setDetailLoading(true);
     try {
@@ -244,10 +267,13 @@ export function KpisPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">KPI Management Dashboard</h1>
+          <h1 className="page-title">
+            {isEmployeeOnly ? 'My Performance Dashboard' : 'KPI Management Dashboard'}
+          </h1>
           <p className="text-[var(--text-muted)] mt-1">
-            Track employee performance, tasks, working hours, and ticket resolution — by location
-            and employee.
+            {isEmployeeOnly
+              ? 'Track your tasks, working hours, tickets, and KPI progress for the selected date range.'
+              : 'Track employee performance, tasks, working hours, and ticket resolution — by location and employee.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

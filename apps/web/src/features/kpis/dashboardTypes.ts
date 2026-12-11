@@ -45,6 +45,8 @@ export type FilterOptions = {
   datePresets: { id: string; label: string }[];
   taskStatuses: string[];
   ticketStatuses: string[];
+  selfOnly?: boolean;
+  lockedEmployeeId?: string | null;
 };
 
 export type OverviewResponse = {

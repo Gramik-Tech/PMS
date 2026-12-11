@@ -51,9 +51,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { theme, toggle } = useTheme();
 
   const links = [
-    ...(isEmployeeOnly ? [{ to: '/home', label: 'Dashboard' }] : []),
+    ...(isEmployeeOnly ? [{ to: '/kpis', label: 'Dashboard' }] : []),
     ...adminLinks.filter((l) => {
-      if (isEmployeeOnly && l.to === '/home') return false;
+      // Employees land on /kpis as home — hide duplicate KPI + monitoring home links.
+      if (isEmployeeOnly && (l.to === '/home' || l.to === '/kpis')) return false;
       return hasPermission(l.permission);
     }),
     ...(isEmployeeOnly ? [{ to: '/activity', label: 'My Activity' }] : []),
