@@ -500,7 +500,7 @@ export function KpisPage() {
           <table className="table text-sm">
             <thead>
               <tr>
-                <th>Task</th>
+                <th>Task ID</th>
                 <th>Title</th>
                 <th>Project</th>
                 <th>Employee</th>
@@ -517,7 +517,9 @@ export function KpisPage() {
               {tasks.length ? (
                 tasks.map((t) => (
                   <tr key={t.id}>
-                    <td className="font-mono text-xs">{t.id.slice(-8)}</td>
+                    <td className="font-mono text-xs" title={t.id}>
+                      TASK-{t.id.slice(-6).toUpperCase()}
+                    </td>
                     <td>{t.title}</td>
                     <td>{t.project || '—'}</td>
                     <td>{t.employeeName || '—'}</td>
