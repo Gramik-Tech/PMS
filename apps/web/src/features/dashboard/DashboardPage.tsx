@@ -99,7 +99,7 @@ export function DashboardPage() {
     return (
       <div className="space-y-5">
         <div>
-          <h1 className="brand-serif text-3xl">Dashboard</h1>
+          <h1 className="page-title">Dashboard</h1>
           <p className="text-[var(--text-muted)] mt-1">
             Team availability — who is free and who has a running task.
           </p>
@@ -133,7 +133,7 @@ export function DashboardPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="brand-serif text-3xl">Dashboard</h1>
+          <h1 className="page-title">Dashboard</h1>
           <p className="text-[var(--text-muted)] mt-1">
             Live workforce, task, and device health overview.
           </p>
@@ -215,7 +215,7 @@ export function DashboardPage() {
                   <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
                   <Tooltip />
                   <Bar dataKey="activeSeconds" fill="var(--accent)" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="idleSeconds" fill="#94a3b8" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="idleSeconds" fill="#003c40" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

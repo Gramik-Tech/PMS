@@ -27,7 +27,7 @@ export function DevicesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="brand-serif text-3xl">Devices</h1>
+        <h1 className="page-title">Devices</h1>
         <p className="text-[var(--text-muted)] mt-1">Enrolled desktop monitoring agents.</p>
       </div>
       <div className="card table-card">

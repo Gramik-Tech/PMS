@@ -126,8 +126,8 @@ function TicketIcon() {
 function SearchIcon() {
   return (
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <circle cx="11" cy="11" r="6.5" stroke="#2563eb" strokeWidth="1.8" />
-      <path d="m16.2 16.2 4 4" stroke="#2563eb" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="11" cy="11" r="6.5" stroke="#003c40" strokeWidth="1.8" />
+      <path d="m16.2 16.2 4 4" stroke="#003c40" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }

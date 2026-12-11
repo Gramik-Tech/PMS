@@ -81,7 +81,7 @@ export function EmployeesPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="brand-serif text-3xl">Employees</h1>
+          <h1 className="page-title">Employees</h1>
           <p className="text-[var(--text-muted)] mt-1">
             Name, project, task, completed hours, running timer, and availability.
           </p>

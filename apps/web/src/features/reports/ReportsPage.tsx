@@ -61,7 +61,7 @@ export function ReportsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="brand-serif text-3xl">Reports & analytics</h1>
+          <h1 className="page-title">Reports & analytics</h1>
           <p className="text-[var(--text-muted)] mt-1">
             Daily, weekly, and monthly productivity insights.
           </p>

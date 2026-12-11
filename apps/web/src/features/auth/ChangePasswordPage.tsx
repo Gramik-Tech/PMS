@@ -49,7 +49,7 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <div className="login-page">
+    <div className="login-page sd-login-page">
       <form onSubmit={onSubmit} className="card login-card space-y-4">
         <div>
           <BrandLogo className="shell-logo shell-logo-lg" />

@@ -18,7 +18,7 @@ import {
   statusBadgeClass,
 } from './dashboardTypes';
 
-const COLORS = ['#0f766e', '#0284c7', '#ca8a04', '#dc2626', '#7c3aed'];
+const COLORS = ['#00865e', '#003c40', '#68f59a', '#b54708', '#061d2b'];
 
 function SkeletonCards() {
   return (
@@ -282,7 +282,7 @@ export function OverviewDashboard({
           <div className="space-y-3">
             {[
               ['Closed', data.cards.ticketsClosed, 'var(--success)'],
-              ['Running', data.cards.runningTickets, '#0284c7'],
+              ['Running', data.cards.runningTickets, '#003c40'],
               ['Open', data.cards.openTickets, 'var(--warning)'],
               ['Overdue', data.cards.overdueTickets, 'var(--danger)'],
             ].map(([label, count, color]) => {

@@ -62,7 +62,7 @@ export function EmployeeDetailDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onClose}>
+    <div className="tk-drawer-overlay" onClick={onClose}>
       <aside
         className="h-full w-full max-w-xl bg-[var(--bg-elevated)] border-l border-[var(--border)] shadow-xl overflow-y-auto"
         onClick={(e) => e.stopPropagation()}

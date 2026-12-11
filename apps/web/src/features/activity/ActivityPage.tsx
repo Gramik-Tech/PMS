@@ -117,7 +117,7 @@ export function ActivityPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="brand-serif text-3xl">My Activity</h1>
+          <h1 className="page-title">My Activity</h1>
           <p className="text-[var(--text-muted)] mt-1">
             Daily tracked hours, idle time, activity %, and your screenshots.
           </p>
@@ -186,7 +186,7 @@ export function ActivityPage() {
                     style={{ width: `${Math.min(100, data.activityPercent)}%` }}
                   />
                   <div
-                    className="h-full bg-[#94a3b8]"
+                    className="h-full bg-[var(--sd-teal,#003c40)]"
                     style={{
                       width: `${Math.min(
                         100,

@@ -44,7 +44,7 @@ export function MonitoringPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="brand-serif text-3xl">Employee monitoring</h1>
+        <h1 className="page-title">Employee monitoring</h1>
         <p className="text-[var(--text-muted)] mt-1">
           Presence is an activity indicator, not definitive productivity proof.
         </p>

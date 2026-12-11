@@ -77,14 +77,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? 'Employee Portal'
     : isProjectManager
       ? 'Manager Portal'
-      : 'Admin Console';
+      : primaryRole === 'SUPER_ADMIN'
+        ? 'Super Admin'
+        : 'Admin Console';
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[232px_1fr]">
-      <aside className="bg-[var(--bg-sidebar)] border-r border-[var(--border)] px-3 py-4 lg:sticky lg:top-0 lg:h-screen flex flex-col gap-4">
+    <div className="app-shell min-h-screen lg:grid lg:grid-cols-[248px_1fr]">
+      <aside className="app-sidebar px-3 py-4 lg:sticky lg:top-0 lg:h-screen flex flex-col gap-4">
         <div className="px-2">
-          <BrandLogo />
-          <div className="text-[11px] text-[var(--sidebar-muted)] mt-1.5">{portalLabel}</div>
+          <BrandLogo onDark />
+          <div className="shell-portal-badge">{portalLabel}</div>
         </div>
         <nav className="shell-nav flex flex-col gap-1">
           {links.map((link) => (
@@ -93,10 +95,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               to={link.to}
               end={link.to === '/home'}
               className={({ isActive }) =>
-                `rounded-lg px-3 py-2 text-[13px] font-medium transition flex items-center gap-2 ${
-                  isActive
-                    ? 'active-link'
-                    : 'hover:bg-[var(--sidebar-hover)]'
+                `rounded-[10px] px-3 py-2.5 text-[13px] font-medium transition flex items-center gap-2.5 ${
+                  isActive ? 'active-link' : ''
                 }`
               }
             >
@@ -114,29 +114,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="min-w-0 bg-[var(--bg)]">
-        <header className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--bg-elevated)] px-4 lg:px-5 py-2.5 flex items-center justify-between gap-3">
+      <div className="min-w-0 app-main">
+        <header className="app-header sticky top-0 z-10 px-4 lg:px-6 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-8 w-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] grid place-items-center text-xs font-bold shrink-0">
+            <div className="user-avatar h-9 w-9 rounded-xl grid place-items-center text-xs font-bold shrink-0">
               {initials}
             </div>
             <div className="min-w-0">
-              <div className="font-semibold truncate">{user?.fullName}</div>
-              <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+              <div className="font-semibold truncate tracking-tight">{user?.fullName}</div>
+              <div className="text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 {primaryRole.replaceAll('_', ' ')}
               </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button className="btn btn-ghost" onClick={toggle}>
+            <button className="btn btn-ghost btn-sm" onClick={toggle} type="button">
               {theme === 'light' ? 'Dark' : 'Light'}
             </button>
-            <button className="btn btn-ghost" onClick={() => void logout()}>
+            <button className="btn btn-ghost btn-sm" onClick={() => void logout()} type="button">
               Logout
             </button>
           </div>
         </header>
-        <main className="p-4 lg:p-5">{children}</main>
+        <main className="p-4 lg:p-6">{children}</main>
         <CheckInPrompt />
       </div>
     </div>
