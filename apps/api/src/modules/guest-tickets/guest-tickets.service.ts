@@ -36,6 +36,40 @@ export class GuestTicketsService {
     return email.trim().toLowerCase();
   }
 
+  /** Derive a display name from org email, e.g. administrator@gramik.in → Administrator */
+  private suggestedNameFromEmail(email: string) {
+    const local = email.split('@')[0] || '';
+    return local
+      .replace(/[._+-]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+      .join(' ');
+  }
+
+  async resolveRequesterName(email: string, provided?: string | null) {
+    const trimmed = provided?.trim();
+    if (trimmed) return trimmed;
+
+    const user = await this.prisma.user.findFirst({
+      where: { email: this.normalizeEmail(email), deletedAt: null },
+      select: { fullName: true },
+    });
+    if (user?.fullName?.trim()) return user.fullName.trim();
+
+    return this.suggestedNameFromEmail(email) || null;
+  }
+
+  async getProfile(guestToken: string | undefined) {
+    const guest = this.verifyGuestToken(guestToken);
+    const suggestedName = await this.resolveRequesterName(guest.email);
+    return {
+      email: guest.email,
+      suggestedName,
+    };
+  }
+
   private hashOtp(code: string) {
     return createHash('sha256').update(code).digest('hex');
   }
@@ -201,11 +235,15 @@ export class GuestTicketsService {
     const guest = this.verifyGuestToken(guestToken);
 
     const ticketNumber = await this.nextTicketNumber();
+    const requesterName = await this.resolveRequesterName(
+      guest.email,
+      dto.requesterName,
+    );
     const ticket = await this.prisma.guestTicket.create({
       data: {
         ticketNumber,
         email: guest.email,
-        requesterName: dto.requesterName?.trim() || null,
+        requesterName,
         title: dto.title.trim(),
         description: dto.description.trim(),
         category: dto.category?.trim() || null,

@@ -41,6 +41,16 @@ export class GuestTicketsController {
     return this.guestTickets.verifyOtp(dto);
   }
 
+  @Get('profile')
+  profile(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-guest-token') guestHeader: string | undefined,
+  ) {
+    return this.guestTickets.getProfile(
+      extractGuestToken(authorization, guestHeader),
+    );
+  }
+
   @Post('tickets')
   createTicket(
     @Headers('authorization') authorization: string | undefined,

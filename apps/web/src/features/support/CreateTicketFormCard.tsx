@@ -1,6 +1,7 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
   createGuestTicket,
+  getGuestProfile,
   GuestTicket,
   GuestTicketPriority,
   TICKET_CATEGORIES,
@@ -13,14 +14,42 @@ type Props = {
   onCancel?: () => void;
 };
 
+function nameFromEmail(email: string) {
+  const local = email.split('@')[0] || '';
+  return local
+    .replace(/[._+-]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
 export function CreateTicketFormCard({ email, guestToken, onCreated, onCancel }: Props) {
-  const [requesterName, setRequesterName] = useState('');
+  const [requesterName, setRequesterName] = useState(() => nameFromEmail(email));
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<string>(TICKET_CATEGORIES[0]);
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<GuestTicketPriority>('MEDIUM');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getGuestProfile(guestToken)
+      .then((profile) => {
+        if (cancelled) return;
+        if (profile.suggestedName?.trim()) {
+          setRequesterName(profile.suggestedName.trim());
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRequesterName((prev) => prev || nameFromEmail(email));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [guestToken, email]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -59,13 +88,16 @@ export function CreateTicketFormCard({ email, guestToken, onCreated, onCancel }:
       {error && <div className="tk-error">{error}</div>}
 
       <label className="tk-field">
-        <span>Your name (optional)</span>
+        <span>Your name</span>
         <input
           className="input"
           value={requesterName}
           onChange={(e) => setRequesterName(e.target.value)}
-          placeholder="Full name"
+          placeholder="Auto-filled from your email"
         />
+        <span className="text-xs font-normal text-[var(--text-muted)]">
+          Auto-picked from {email}. You can edit if needed.
+        </span>
       </label>
 
       <label className="tk-field">

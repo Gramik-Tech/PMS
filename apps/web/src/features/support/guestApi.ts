@@ -96,6 +96,14 @@ export function verifyGuestOtp(email: string, purpose: GuestOtpPurpose, otp: str
   });
 }
 
+export function getGuestProfile(guestToken: string) {
+  return guestFetch<{ email: string; suggestedName: string | null }>(
+    '/guest/profile',
+    { method: 'GET' },
+    guestToken,
+  );
+}
+
 export function createGuestTicket(
   guestToken: string,
   payload: {
