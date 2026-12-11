@@ -131,6 +131,7 @@ export class EmployeesService {
           employeeCode: dto.employeeCode,
           departmentId: dto.departmentId,
           designation: dto.designation,
+          location: dto.location,
           reportingManagerId: dto.reportingManagerId,
           joiningDate: dto.joiningDate ? new Date(dto.joiningDate) : undefined,
           workSchedule: (dto.workSchedule as object | undefined) ?? {
@@ -171,6 +172,7 @@ export class EmployeesService {
       data: {
         ...(dto.departmentId !== undefined ? { departmentId: dto.departmentId } : {}),
         ...(dto.designation !== undefined ? { designation: dto.designation } : {}),
+        ...(dto.location !== undefined ? { location: dto.location } : {}),
         ...(dto.reportingManagerId !== undefined
           ? { reportingManagerId: dto.reportingManagerId }
           : {}),

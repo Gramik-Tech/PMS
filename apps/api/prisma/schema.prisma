@@ -47,6 +47,11 @@ enum EmployeeStatus {
   ON_LEAVE
 }
 
+enum EmployeeLocation {
+  NOIDA
+  LUCKNOW
+}
+
 enum PresenceStatus {
   ACTIVE
   IDLE
@@ -223,17 +228,18 @@ model Department {
 }
 
 model EmployeeProfile {
-  id                 String         @id @default(cuid())
-  userId             String         @unique
-  employeeCode       String         @unique
+  id                 String           @id @default(cuid())
+  userId             String           @unique
+  employeeCode       String           @unique
   departmentId       String?
   designation        String?
+  location           EmployeeLocation @default(NOIDA)
   reportingManagerId String?
   joiningDate        DateTime?
   workSchedule       Json?
-  status             EmployeeStatus @default(ACTIVE)
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  status             EmployeeStatus   @default(ACTIVE)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
   deletedAt          DateTime?
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -256,6 +262,7 @@ model EmployeeProfile {
 
   @@index([departmentId])
   @@index([status])
+  @@index([location])
   @@index([deletedAt])
 }
 

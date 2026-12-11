@@ -6,6 +6,7 @@ export type EmployeeTaskRow = {
   fullName: string;
   email: string;
   designation?: string | null;
+  location?: string | null;
   department?: string | null;
   status: string;
   isActive: boolean;
@@ -24,6 +25,12 @@ export type EmployeeTaskRow = {
     projectName?: string | null;
   } | null;
 };
+
+function formatLocation(location?: string | null) {
+  if (location === 'LUCKNOW') return 'Lucknow';
+  if (location === 'NOIDA') return 'Noida';
+  return location || '—';
+}
 
 function formatDuration(totalSec: number) {
   const sec = Math.max(0, Math.floor(totalSec));
@@ -134,6 +141,7 @@ export function EmployeeWorkforceBoard({
           <thead>
             <tr>
               <th>Name</th>
+              <th>Location</th>
               <th>Project</th>
               <th>Task</th>
               <th>Working Hours completed</th>
@@ -148,6 +156,7 @@ export function EmployeeWorkforceBoard({
                   <div className="font-medium">{e.fullName}</div>
                   <div className="text-xs text-[var(--text-muted)]">{e.employeeCode}</div>
                 </td>
+                <td>{formatLocation(e.location)}</td>
                 <td>{e.projectName || e.runningTask?.projectName || '—'}</td>
                 <td>{e.taskTitle || e.runningTask?.title || '—'}</td>
                 <td>

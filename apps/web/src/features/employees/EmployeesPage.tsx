@@ -24,6 +24,7 @@ export function EmployeesPage() {
     password: 'Lucknow@123',
     employeeCode: '',
     designation: '',
+    location: 'NOIDA',
   });
 
   async function load() {
@@ -44,6 +45,7 @@ export function EmployeesPage() {
         e.fullName.toLowerCase().includes(q) ||
         e.email.toLowerCase().includes(q) ||
         e.employeeCode.toLowerCase().includes(q) ||
+        (e.location || '').toLowerCase().includes(q) ||
         (e.taskTitle || '').toLowerCase().includes(q) ||
         (e.projectName || '').toLowerCase().includes(q),
     );
@@ -67,6 +69,7 @@ export function EmployeesPage() {
         password: 'Lucknow@123',
         employeeCode: '',
         designation: '',
+        location: 'NOIDA',
       });
       await load();
     } catch (err) {
@@ -91,7 +94,7 @@ export function EmployeesPage() {
       <div className="toolbar">
         <input
           className="input"
-          placeholder="Search name, email, code, project, task"
+          placeholder="Search name, email, code, location, project, task"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -122,6 +125,18 @@ export function EmployeesPage() {
               />
             </label>
           ))}
+          <label className="space-y-1">
+            <span className="text-sm">Location</span>
+            <select
+              className="input"
+              value={form.location}
+              onChange={(e) => setForm({ ...form, location: e.target.value })}
+              required
+            >
+              <option value="NOIDA">Noida</option>
+              <option value="LUCKNOW">Lucknow</option>
+            </select>
+          </label>
           <div className="md:col-span-2">
             <button className="btn btn-primary">Create</button>
           </div>

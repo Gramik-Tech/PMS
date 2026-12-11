@@ -7,6 +7,7 @@ type Employee = {
   id: string;
   employeeCode: string;
   designation?: string;
+  location?: string;
   status: string;
   user: {
     fullName: string;
@@ -15,6 +16,12 @@ type Employee = {
     roles?: { role: { key: string; name: string } }[];
   };
 };
+
+function formatLocation(location?: string) {
+  if (location === 'LUCKNOW') return 'Lucknow';
+  if (location === 'NOIDA') return 'Noida';
+  return location || '—';
+}
 
 export function ProjectManagersPage() {
   const { push } = useToast();
@@ -28,6 +35,7 @@ export function ProjectManagersPage() {
     password: 'Lucknow@123',
     employeeCode: '',
     designation: 'Project Manager',
+    location: 'NOIDA',
   });
 
   async function load() {
@@ -66,6 +74,7 @@ export function ProjectManagersPage() {
         password: 'Lucknow@123',
         employeeCode: '',
         designation: 'Project Manager',
+        location: 'NOIDA',
       });
       await load();
     } catch (err) {
@@ -112,6 +121,18 @@ export function ProjectManagersPage() {
               />
             </label>
           ))}
+          <label className="space-y-1">
+            <span className="text-sm">Location</span>
+            <select
+              className="input"
+              value={form.location}
+              onChange={(e) => setForm({ ...form, location: e.target.value })}
+              required
+            >
+              <option value="NOIDA">Noida</option>
+              <option value="LUCKNOW">Lucknow</option>
+            </select>
+          </label>
           <div className="md:col-span-2 text-xs text-[var(--text-muted)]">
             Role is fixed to <b>PROJECT_MANAGER</b> (read-only project status after login).
           </div>
@@ -131,6 +152,7 @@ export function ProjectManagersPage() {
                 <th>Code</th>
                 <th>Name</th>
                 <th>Email</th>
+                <th>Location</th>
                 <th>Designation</th>
                 <th>Status</th>
               </tr>
@@ -141,6 +163,7 @@ export function ProjectManagersPage() {
                   <td>{e.employeeCode}</td>
                   <td>{e.user.fullName}</td>
                   <td>{e.user.email}</td>
+                  <td>{formatLocation(e.location)}</td>
                   <td>{e.designation || 'Project Manager'}</td>
                   <td>
                     <span className="badge">{e.status}</span>

@@ -7,7 +7,7 @@ import {
   MinLength,
   IsObject,
 } from 'class-validator';
-import { EmployeeStatus, SystemRole } from '@prisma/client';
+import { EmployeeLocation, EmployeeStatus, SystemRole } from '@prisma/client';
 
 export class CreateEmployeeDto {
   @IsEmail()
@@ -31,6 +31,9 @@ export class CreateEmployeeDto {
   @IsOptional()
   @IsString()
   designation?: string;
+
+  @IsEnum(EmployeeLocation)
+  location!: EmployeeLocation;
 
   @IsOptional()
   @IsString()
@@ -65,6 +68,10 @@ export class UpdateEmployeeDto {
   @IsOptional()
   @IsString()
   designation?: string;
+
+  @IsOptional()
+  @IsEnum(EmployeeLocation)
+  location?: EmployeeLocation;
 
   @IsOptional()
   @IsString()
