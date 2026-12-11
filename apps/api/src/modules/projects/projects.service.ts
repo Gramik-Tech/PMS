@@ -7,22 +7,46 @@ import { AuthUser } from '../../common/decorators/current-user.decorator';
 export class ProjectsService {
   constructor(private prisma: PrismaService) {}
 
-  private isElevated(user: AuthUser) {
+  private isAdminElevated(user: AuthUser) {
     return user.roles.some((r) =>
-      ['SUPER_ADMIN', 'ADMIN', 'IT_MANAGER', 'PROJECT_MANAGER', 'TEAM_LEADER'].includes(r),
+      ['SUPER_ADMIN', 'ADMIN', 'IT_MANAGER', 'TEAM_LEADER'].includes(r),
     );
   }
 
+  private isProjectManager(user: AuthUser) {
+    return user.roles.includes('PROJECT_MANAGER') && !this.isAdminElevated(user);
+  }
+
+  private projectScope(user: AuthUser) {
+    if (this.isAdminElevated(user)) return {};
+    if (this.isProjectManager(user)) {
+      if (!user.employeeId) return { id: '__none__' };
+      return { managerId: user.employeeId };
+    }
+    // Employee: only member projects
+    if (user.employeeId) {
+      return { members: { some: { employeeId: user.employeeId } } };
+    }
+    return { id: '__none__' };
+  }
+
+  private assertCanView(project: { managerId: string | null; members: { employeeId: string }[] }, user: AuthUser) {
+    if (this.isAdminElevated(user)) return;
+    if (this.isProjectManager(user)) {
+      if (project.managerId !== user.employeeId) {
+        throw new ForbiddenException('Not the manager of this project');
+      }
+      return;
+    }
+    const allowed = project.members.some((m) => m.employeeId === user.employeeId);
+    if (!allowed) throw new ForbiddenException('Not assigned to this project');
+  }
+
   list(user: AuthUser) {
-    const employeeOnly = !this.isElevated(user);
     return this.prisma.project.findMany({
       where: {
         deletedAt: null,
-        ...(employeeOnly && user.employeeId
-          ? { members: { some: { employeeId: user.employeeId } } }
-          : employeeOnly
-            ? { id: '__none__' }
-            : {}),
+        ...this.projectScope(user),
       },
       include: {
         manager: { include: { user: { select: { fullName: true, email: true } } } },
@@ -47,10 +71,7 @@ export class ProjectsService {
       },
     });
     if (!project) throw new NotFoundException('Project not found');
-    if (!this.isElevated(user)) {
-      const allowed = project.members.some((m) => m.employeeId === user.employeeId);
-      if (!allowed) throw new ForbiddenException('Not assigned to this project');
-    }
+    this.assertCanView(project, user);
     return project;
   }
 
@@ -78,6 +99,9 @@ export class ProjectsService {
   }
 
   async update(id: string, dto: UpdateProjectDto, user: AuthUser) {
+    if (this.isProjectManager(user)) {
+      throw new ForbiddenException('Project managers have read-only access');
+    }
     await this.get(id, user);
     if (dto.memberIds) {
       await this.prisma.projectMember.deleteMany({ where: { projectId: id } });

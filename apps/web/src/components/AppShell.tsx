@@ -5,6 +5,7 @@ import { useTheme } from '../lib/theme';
 const adminLinks = [
   { to: '/home', label: 'Dashboard', permission: 'monitoring.read' },
   { to: '/employees', label: 'Employees', permission: 'employees.read' },
+  { to: '/project-managers', label: 'Project Managers', permission: 'employees.write' },
   { to: '/projects', label: 'Projects', permission: 'projects.read' },
   { to: '/tasks', label: 'Tasks', permission: 'tasks.read' },
   { to: '/monitoring', label: 'Monitoring', permission: 'monitoring.read' },
@@ -14,7 +15,7 @@ const adminLinks = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, logout, hasPermission, primaryRole, isEmployeeOnly } = useAuth();
+  const { user, logout, hasPermission, primaryRole, isEmployeeOnly, isProjectManager } = useAuth();
   const { theme, toggle } = useTheme();
 
   const links = [
@@ -27,6 +28,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : []),
   ];
 
+  const portalLabel = isEmployeeOnly
+    ? 'Employee Portal'
+    : isProjectManager
+      ? 'Manager Portal'
+      : 'Admin Console';
+
   return (
     <div className="min-h-screen grid lg:grid-cols-[240px_1fr]">
       <aside className="bg-[var(--bg-sidebar)] text-white px-4 py-5 flex flex-col gap-6">
@@ -34,9 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <img src={`${import.meta.env.BASE_URL}gramik-logo.png`} alt="Gramik" className="h-9 w-auto brightness-0 invert" />
           <div>
             <div className="brand-serif text-xl tracking-tight">Gramik PMS</div>
-            <div className="text-xs text-white/60 mt-0.5">
-              {isEmployeeOnly ? 'Employee Portal' : 'Admin Console'}
-            </div>
+            <div className="text-xs text-white/60 mt-0.5">{portalLabel}</div>
           </div>
         </div>
         <nav className="flex flex-col gap-1">
@@ -60,7 +65,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-auto text-xs text-white/50">
           {isEmployeeOnly
             ? 'Tasks, projects, and your activity on the web. Desktop agent is optional for monitoring.'
-            : 'Admin console for projects, monitoring, and screenshots.'}
+            : isProjectManager
+              ? 'Read-only view of projects assigned to you as manager.'
+              : 'Admin console for projects, monitoring, and screenshots.'}
         </div>
       </aside>
 

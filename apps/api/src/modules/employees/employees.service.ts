@@ -27,7 +27,15 @@ export class EmployeesService {
           : {}),
       },
       include: {
-        user: { select: { id: true, email: true, fullName: true, isActive: true } },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            isActive: true,
+            roles: { include: { role: { select: { key: true, name: true } } } },
+          },
+        },
         department: true,
         reportingManager: { include: { user: { select: { fullName: true } } } },
         devices: { where: { isRevoked: false } },

@@ -26,7 +26,9 @@ type AuthContextValue = {
   hasPermission: (key: string) => boolean;
   isElevated: boolean;
   isEmployeeOnly: boolean;
+  isProjectManager: boolean;
   primaryRole: string;
+  homePath: string;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -77,7 +79,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isElevated = Boolean(user?.roles.some((r) => ELEVATED_ROLES.includes(r)));
   const isEmployeeOnly = Boolean(user && !isElevated);
+  const isProjectManager = Boolean(
+    user?.roles.includes('PROJECT_MANAGER') &&
+      !user?.roles.some((r) => ['SUPER_ADMIN', 'ADMIN', 'IT_MANAGER'].includes(r)),
+  );
   const primaryRole = user?.roles?.[0] || 'GUEST';
+  const homePath = isEmployeeOnly ? '/tasks' : isProjectManager ? '/projects' : '/home';
 
   return (
     <AuthContext.Provider
@@ -89,7 +96,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         hasPermission,
         isElevated,
         isEmployeeOnly,
+        isProjectManager,
         primaryRole,
+        homePath,
       }}
     >
       {children}

@@ -11,6 +11,7 @@ import { MonitoringPage } from '../features/monitoring/MonitoringPage';
 import { ScreenshotsPage } from '../features/monitoring/ScreenshotsPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { DevicesPage } from '../features/monitoring/DevicesPage';
+import { ProjectManagersPage } from '../features/managers/ProjectManagersPage';
 import { SupportLandingPage } from '../features/support/SupportLandingPage';
 import { CreateTicketPage } from '../features/support/CreateTicketPage';
 import { OpenTicketsPage } from '../features/support/OpenTicketsPage';
@@ -24,31 +25,47 @@ function Protected({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (!user) return <Navigate to="/support" replace />;
+  if (!user) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
-function HomeRoute() {
-  const { isEmployeeOnly } = useAuth();
-  if (isEmployeeOnly) return <Navigate to="/tasks" replace />;
-  return <DashboardPage />;
+function PublicHome() {
+  const { user, loading, homePath } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen grid place-items-center text-[var(--text-muted)]">
+        Loading PMS…
+      </div>
+    );
+  }
+  if (user) return <Navigate to={homePath} replace />;
+  return <SupportLandingPage />;
+}
+
+function HomeFallback() {
+  const { homePath } = useAuth();
+  return <Navigate to={homePath} replace />;
 }
 
 export function App() {
   return (
     <Routes>
-      <Route path="/support" element={<SupportLandingPage />} />
-      <Route path="/support/create" element={<CreateTicketPage />} />
-      <Route path="/support/open" element={<OpenTicketsPage />} />
+      <Route path="/" element={<PublicHome />} />
+      <Route path="/create" element={<CreateTicketPage />} />
+      <Route path="/open" element={<OpenTicketsPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/support" element={<Navigate to="/" replace />} />
+      <Route path="/support/create" element={<Navigate to="/create" replace />} />
+      <Route path="/support/open" element={<Navigate to="/open" replace />} />
       <Route
         path="/*"
         element={
           <Protected>
             <AppShell>
               <Routes>
-                <Route path="/" element={<HomeRoute />} />
+                <Route path="/home" element={<DashboardPage />} />
                 <Route path="/employees" element={<EmployeesPage />} />
+                <Route path="/project-managers" element={<ProjectManagersPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
                 <Route path="/activity" element={<ActivityPage />} />
@@ -56,7 +73,7 @@ export function App() {
                 <Route path="/screenshots" element={<ScreenshotsPage />} />
                 <Route path="/devices" element={<DevicesPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<HomeFallback />} />
               </Routes>
             </AppShell>
           </Protected>

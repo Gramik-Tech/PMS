@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
@@ -6,7 +6,11 @@ import { useAuth } from '../../lib/auth';
 type Employee = {
   id: string;
   employeeCode: string;
-  user: { fullName: string; email: string };
+  user: {
+    fullName: string;
+    email: string;
+    roles?: { role: { key: string; name: string } }[];
+  };
 };
 
 type ProjectMember = {
@@ -29,7 +33,7 @@ type Project = {
 
 export function ProjectsPage() {
   const { push } = useToast();
-  const { isEmployeeOnly, hasPermission } = useAuth();
+  const { isEmployeeOnly, isProjectManager, hasPermission } = useAuth();
   const [items, setItems] = useState<Project[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [form, setForm] = useState({
@@ -43,7 +47,14 @@ export function ProjectsPage() {
   const [editManagerId, setEditManagerId] = useState('');
   const [editMemberIds, setEditMemberIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const canWrite = hasPermission('projects.write') && !isEmployeeOnly;
+  const canWrite = hasPermission('projects.write') && !isEmployeeOnly && !isProjectManager;
+
+  const managerCandidates = useMemo(() => {
+    const pms = employees.filter((e) =>
+      (e.user.roles || []).some((r) => r.role.key === 'PROJECT_MANAGER'),
+    );
+    return pms.length ? pms : employees;
+  }, [employees]);
 
   async function load() {
     setItems(await api<Project[]>('/projects'));
@@ -122,12 +133,14 @@ export function ProjectsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="brand-serif text-3xl">
-          {isEmployeeOnly ? 'My Projects' : 'Projects'}
+          {isProjectManager ? 'My Projects' : isEmployeeOnly ? 'My Projects' : 'Projects'}
         </h1>
         <p className="text-[var(--text-muted)] mt-1">
-          {isEmployeeOnly
-            ? 'Only projects assigned to you are listed here.'
-            : 'Manager & members come from the Employees list.'}
+          {isProjectManager
+            ? 'Status of projects where you are the manager. View only — no changes.'
+            : isEmployeeOnly
+              ? 'Only projects assigned to you are listed here.'
+              : 'Create projects and assign a Project Manager + members.'}
         </p>
       </div>
 
@@ -153,7 +166,7 @@ export function ProjectsPage() {
               onChange={(e) => setForm({ ...form, managerId: e.target.value })}
             >
               <option value="">Select manager</option>
-              {employees.map((emp) => (
+              {managerCandidates.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.user.fullName} ({emp.employeeCode})
                 </option>
@@ -187,8 +200,7 @@ export function ProjectsPage() {
             </div>
           ) : (
             <p className="text-sm text-[var(--text-muted)]">
-              No employees yet. Add people under Employees first — they appear here as
-              manager/member options.
+              No people yet. Add Project Managers first, then employees for members.
             </p>
           )}
         </form>
@@ -197,7 +209,7 @@ export function ProjectsPage() {
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
         {items.length === 0 ? (
           <div className="card p-6 text-[var(--text-muted)]">
-            {isEmployeeOnly
+            {isProjectManager || isEmployeeOnly
               ? 'No projects assigned to you yet.'
               : 'No projects yet.'}
           </div>
@@ -211,6 +223,11 @@ export function ProjectsPage() {
               <p className="text-sm text-[var(--text-muted)] min-h-10">
                 {p.description || 'No description'}
               </p>
+              <div className="text-sm">
+                Status: <span className="font-semibold">{p.status}</span>
+              </div>
+              <div className="text-sm">Priority: {p.priority}</div>
+              <div className="text-sm">Progress: {p.progress || 0}%</div>
               <div className="text-sm">Manager: {p.manager?.user.fullName || 'Unassigned'}</div>
               <div className="text-sm">Tasks: {p._count?.tasks ?? 0}</div>
               <div className="text-sm">
@@ -237,7 +254,7 @@ export function ProjectsPage() {
                         onChange={(e) => setEditManagerId(e.target.value)}
                       >
                         <option value="">Unassigned</option>
-                        {employees.map((emp) => (
+                        {managerCandidates.map((emp) => (
                           <option key={emp.id} value={emp.id}>
                             {emp.user.fullName} ({emp.employeeCode})
                           </option>

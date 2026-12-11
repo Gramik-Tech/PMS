@@ -133,18 +133,8 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.SETTINGS_READ,
     PermissionKey.AUDIT_READ,
   ],
-  [SystemRole.PROJECT_MANAGER]: [
-    PermissionKey.TASKS_READ,
-    PermissionKey.TASKS_WRITE,
-    PermissionKey.TASKS_ASSIGN,
-    PermissionKey.EMPLOYEES_READ,
-    PermissionKey.PROJECTS_READ,
-    PermissionKey.PROJECTS_WRITE,
-    PermissionKey.MONITORING_READ,
-    PermissionKey.MONITORING_REPORTS,
-    PermissionKey.SCREENSHOTS_READ,
-    PermissionKey.DEVICES_READ,
-  ],
+  // Project managers: view only their assigned projects' status (no edits).
+  [SystemRole.PROJECT_MANAGER]: [PermissionKey.PROJECTS_READ],
   [SystemRole.TEAM_LEADER]: [
     PermissionKey.TASKS_READ,
     PermissionKey.TASKS_WRITE,
