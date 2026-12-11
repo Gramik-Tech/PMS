@@ -14,6 +14,7 @@
     "db:migrate": "npm run prisma:migrate -w @pms/api",
     "db:migrate:dev": "npm run prisma:migrate:dev -w @pms/api",
     "db:seed": "npm run prisma:seed -w @pms/api",
+    "db:sync-roles": "npm run sync:role-permissions -w @pms/api",
     "db:generate": "npm run prisma:generate -w @pms/api",
     "build:shared": "npm run build -w @pms/shared",
     "build:api": "npm run build -w @pms/api",

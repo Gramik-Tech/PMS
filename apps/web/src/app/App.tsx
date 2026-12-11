@@ -40,10 +40,26 @@ function Protected({
   return <>{children}</>;
 }
 
+function RequirePermission({
+  permission,
+  children,
+}: {
+  permission: string;
+  children: React.ReactNode;
+}) {
+  const { hasPermission, homePath } = useAuth();
+  if (!hasPermission(permission)) return <Navigate to={homePath} replace />;
+  return <>{children}</>;
+}
+
 function ScreenshotsRoute() {
   const { isEmployeeOnly, homePath } = useAuth();
   if (isEmployeeOnly) return <Navigate to={homePath} replace />;
-  return <ScreenshotsPage />;
+  return (
+    <RequirePermission permission="screenshots.read">
+      <ScreenshotsPage />
+    </RequirePermission>
+  );
 }
 
 function PublicHome() {
@@ -96,10 +112,31 @@ export function App() {
                 <Route path="/tasks" element={<TasksPage />} />
                 <Route path="/kpis" element={<KpisPage />} />
                 <Route path="/activity" element={<ActivityPage />} />
-                <Route path="/monitoring" element={<MonitoringPage />} />
+                <Route
+                  path="/monitoring"
+                  element={
+                    <RequirePermission permission="monitoring.employees">
+                      <MonitoringPage />
+                    </RequirePermission>
+                  }
+                />
                 <Route path="/screenshots" element={<ScreenshotsRoute />} />
-                <Route path="/devices" element={<DevicesPage />} />
-                <Route path="/reports" element={<ReportsPage />} />
+                <Route
+                  path="/devices"
+                  element={
+                    <RequirePermission permission="devices.read">
+                      <DevicesPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/reports"
+                  element={
+                    <RequirePermission permission="monitoring.reports">
+                      <ReportsPage />
+                    </RequirePermission>
+                  }
+                />
                 <Route path="*" element={<HomeFallback />} />
               </Routes>
             </AppShell>

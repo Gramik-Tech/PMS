@@ -25,19 +25,19 @@ export class MonitoringController {
   ) {}
 
   @Get('dashboard')
-  @RequirePermissions(PermissionKey.MONITORING_READ)
+  @RequirePermissions(PermissionKey.MONITORING_EMPLOYEES)
   dashboard() {
     return this.monitoring.dashboard();
   }
 
   @Get('employees')
-  @RequirePermissions(PermissionKey.MONITORING_READ)
+  @RequirePermissions(PermissionKey.MONITORING_EMPLOYEES)
   employees() {
     return this.monitoring.employees();
   }
 
   @Get('employees/:id/timeline')
-  @RequirePermissions(PermissionKey.MONITORING_READ)
+  @RequirePermissions(PermissionKey.MONITORING_EMPLOYEES)
   timeline(
     @Param('id') id: string,
     @Query('from') from?: string,

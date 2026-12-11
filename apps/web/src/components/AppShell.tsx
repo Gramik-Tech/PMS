@@ -11,7 +11,7 @@ const adminLinks = [
   { to: '/projects', label: 'Projects', permission: 'projects.read' },
   { to: '/tasks', label: 'Tasks', permission: 'tasks.read' },
   { to: '/kpis', label: 'KPIs', permission: 'kpi.read' },
-  { to: '/monitoring', label: 'Monitoring', permission: 'monitoring.read' },
+  { to: '/monitoring', label: 'Monitoring', permission: 'monitoring.employees' },
   { to: '/screenshots', label: 'Screenshots', permission: 'screenshots.read' },
   { to: '/devices', label: 'Devices', permission: 'devices.read' },
   { to: '/reports', label: 'Reports', permission: 'monitoring.reports' },
@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ? 'Tasks, projects, and your activity on the web. Desktop agent is optional for monitoring.'
             : isProjectManager
               ? 'Read-only view of projects assigned to you as manager.'
-              : 'Admin console for projects, monitoring, and screenshots.'}
+              : 'Admin console for employees, projects, tasks, and KPIs.'}
         </div>
       </aside>
 
