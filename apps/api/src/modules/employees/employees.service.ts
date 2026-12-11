@@ -54,39 +54,23 @@ export class EmployeesService {
     const ids = employees.map((e) => e.id);
     if (!ids.length) return [];
 
-    const [runningAssignments, activeSessions] = await Promise.all([
-      this.prisma.itTaskAssignment.findMany({
-        where: {
-          employeeId: { in: ids },
-          task: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
-        },
-        include: {
-          task: { select: { id: true, title: true, status: true } },
-        },
-        orderBy: { assignedAt: 'desc' },
-      }),
-      this.prisma.itTaskWorkSession.findMany({
-        where: {
-          employeeId: { in: ids },
-          isActive: true,
-          task: { deletedAt: null },
-        },
-        include: {
-          task: { select: { id: true, title: true, status: true } },
-        },
-        orderBy: { startedAt: 'desc' },
-      }),
-    ]);
+    // Free/busy follows the active work timer only (not IN_PROGRESS assignment).
+    const activeSessions = await this.prisma.itTaskWorkSession.findMany({
+      where: {
+        employeeId: { in: ids },
+        isActive: true,
+        task: { deletedAt: null },
+      },
+      include: {
+        task: { select: { id: true, title: true, status: true } },
+      },
+      orderBy: { startedAt: 'desc' },
+    });
 
     const runningByEmployee = new Map<
       string,
       { id: string; title: string; status: TaskStatus }
     >();
-    for (const row of runningAssignments) {
-      if (!runningByEmployee.has(row.employeeId)) {
-        runningByEmployee.set(row.employeeId, row.task);
-      }
-    }
     for (const row of activeSessions) {
       if (!runningByEmployee.has(row.employeeId)) {
         runningByEmployee.set(row.employeeId, row.task);

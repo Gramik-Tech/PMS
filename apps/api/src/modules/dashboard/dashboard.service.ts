@@ -178,7 +178,7 @@ export class DashboardService {
     return Math.max(0, Math.floor((endedAt.getTime() - start.getTime()) / 1000));
   }
 
-  /** Employee-safe board: all non-admin employees + free/busy from running tasks. */
+  /** Employee-safe board: all non-admin employees + free/busy from active timers. */
   async workforce() {
     const now = new Date();
     const startOfDay = this.startOfTodayIst(now);
@@ -215,18 +215,9 @@ export class DashboardService {
       project: { select: { id: true, name: true } },
     } as const;
 
-    const [runningAssignments, activeTimers, todaySessions] = await Promise.all([
-      this.prisma.itTaskAssignment.findMany({
-        where: {
-          employeeId: { in: ids },
-          task: { deletedAt: null, status: TaskStatus.IN_PROGRESS },
-        },
-        select: {
-          employeeId: true,
-          task: { select: taskSelect },
-        },
-        orderBy: { assignedAt: 'desc' },
-      }),
+    // Busy = active work timer only. Stopping the timer frees the employee even if
+    // the task remains IN_PROGRESS (stopTimer does not change task status).
+    const [activeTimers, todaySessions] = await Promise.all([
       this.prisma.itTaskWorkSession.findMany({
         where: {
           employeeId: { in: ids },
@@ -269,13 +260,6 @@ export class DashboardService {
       project: { id: string; name: string } | null;
     };
 
-    const assignmentByEmployee = new Map<string, TaskInfo>();
-    for (const row of runningAssignments) {
-      if (!assignmentByEmployee.has(row.employeeId)) {
-        assignmentByEmployee.set(row.employeeId, row.task);
-      }
-    }
-
     const timerByEmployee = new Map<
       string,
       { startedAt: Date; durationSec: number; task: TaskInfo }
@@ -304,9 +288,8 @@ export class DashboardService {
 
     const employeeTaskBoard = allEmployees.map((emp) => {
       const timer = timerByEmployee.get(emp.id) || null;
-      const assigned = assignmentByEmployee.get(emp.id) || null;
-      const currentTask = timer?.task || assigned || null;
-      const freeFromTask = !currentTask;
+      const currentTask = timer?.task || null;
+      const freeFromTask = !timer;
       const todayClosedSec = todayClosedSecByEmployee.get(emp.id) || 0;
       const activeTodaySec = timer
         ? this.secondsOverlappingToday(timer.startedAt, now, startOfDay)

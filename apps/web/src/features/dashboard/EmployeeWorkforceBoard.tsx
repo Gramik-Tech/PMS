@@ -102,7 +102,7 @@ export function EmployeeWorkforceBoard({
         <div>
           <div className="font-semibold">All employees</div>
           <div className="text-sm text-[var(--text-muted)]">
-            Free from task = no running / in-progress task.
+            Free from task = no active running timer.
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
