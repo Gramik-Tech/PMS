@@ -44,10 +44,20 @@ export function ProjectsPage() {
     memberIds: [] as string[],
   });
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editManagerId, setEditManagerId] = useState('');
-  const [editMemberIds, setEditMemberIds] = useState<string[]>([]);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    description: '',
+    status: 'ACTIVE',
+    priority: 'MEDIUM',
+    progress: 0,
+    managerId: '',
+    memberIds: [] as string[],
+  });
   const [saving, setSaving] = useState(false);
   const canWrite = hasPermission('projects.write') && !isEmployeeOnly && !isProjectManager;
+
+  const projectStatuses = ['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;
+  const priorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 
   const managerCandidates = useMemo(() => {
     const pms = employees.filter((e) =>
@@ -105,21 +115,37 @@ export function ProjectsPage() {
 
   function openEdit(project: Project) {
     setEditingId(project.id);
-    setEditManagerId(project.managerId || project.manager?.id || '');
-    setEditMemberIds((project.members || []).map((m) => m.employeeId));
+    setEditForm({
+      name: project.name,
+      description: project.description || '',
+      status: project.status || 'ACTIVE',
+      priority: project.priority || 'MEDIUM',
+      progress: project.progress || 0,
+      managerId: project.managerId || project.manager?.id || '',
+      memberIds: (project.members || []).map((m) => m.employeeId),
+    });
   }
 
   async function saveEdit(projectId: string) {
+    if (!editForm.name.trim()) {
+      push('Project name is required');
+      return;
+    }
     setSaving(true);
     try {
       await api(`/projects/${projectId}`, {
         method: 'PUT',
         body: JSON.stringify({
-          managerId: editManagerId || null,
-          memberIds: editMemberIds,
+          name: editForm.name.trim(),
+          description: editForm.description.trim() || undefined,
+          status: editForm.status,
+          priority: editForm.priority,
+          progress: Number(editForm.progress) || 0,
+          managerId: editForm.managerId || null,
+          memberIds: editForm.memberIds,
         }),
       });
-      push('Project team updated');
+      push('Project updated');
       setEditingId(null);
       await load();
     } catch (err) {
@@ -253,12 +279,87 @@ export function ProjectsPage() {
               {canWrite ? (
                 editingId === p.id ? (
                   <div className="pt-2 space-y-3 border-t border-[var(--border)]">
+                    <div className="grid gap-2">
+                      <label className="block space-y-1">
+                        <span className="text-sm font-medium">Name</span>
+                        <input
+                          className="input"
+                          value={editForm.name}
+                          onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                          required
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-sm font-medium">Description</span>
+                        <input
+                          className="input"
+                          value={editForm.description}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, description: e.target.value })
+                          }
+                        />
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="block space-y-1">
+                          <span className="text-sm font-medium">Status</span>
+                          <select
+                            className="input"
+                            value={editForm.status}
+                            onChange={(e) =>
+                              setEditForm({ ...editForm, status: e.target.value })
+                            }
+                          >
+                            {projectStatuses.map((s) => (
+                              <option key={s} value={s}>
+                                {s.replaceAll('_', ' ')}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-sm font-medium">Priority</span>
+                          <select
+                            className="input"
+                            value={editForm.priority}
+                            onChange={(e) =>
+                              setEditForm({ ...editForm, priority: e.target.value })
+                            }
+                          >
+                            {priorities.map((pr) => (
+                              <option key={pr} value={pr}>
+                                {pr}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <label className="block space-y-1">
+                        <span className="text-sm font-medium">
+                          Progress ({editForm.progress}%)
+                        </span>
+                        <input
+                          className="w-full"
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={editForm.progress}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              progress: Number(e.target.value) || 0,
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
                     <label className="block space-y-1">
                       <span className="text-sm font-medium">Manager</span>
                       <select
                         className="input"
-                        value={editManagerId}
-                        onChange={(e) => setEditManagerId(e.target.value)}
+                        value={editForm.managerId}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, managerId: e.target.value })
+                        }
                       >
                         <option value="">Unassigned</option>
                         {managerCandidates.map((emp) => (
@@ -272,14 +373,17 @@ export function ProjectsPage() {
                       <div className="text-sm font-medium mb-2">Members</div>
                       <div className="flex flex-wrap gap-2">
                         {employees.map((emp) => {
-                          const selected = editMemberIds.includes(emp.id);
+                          const selected = editForm.memberIds.includes(emp.id);
                           return (
                             <button
                               key={emp.id}
                               type="button"
                               className={`btn chip ${selected ? 'btn-primary' : 'btn-ghost'}`}
                               onClick={() =>
-                                setEditMemberIds(toggleMember(editMemberIds, emp.id))
+                                setEditForm({
+                                  ...editForm,
+                                  memberIds: toggleMember(editForm.memberIds, emp.id),
+                                })
                               }
                             >
                               {emp.user.fullName}
@@ -294,7 +398,7 @@ export function ProjectsPage() {
                         disabled={saving}
                         onClick={() => void saveEdit(p.id)}
                       >
-                        {saving ? 'Saving…' : 'Save'}
+                        {saving ? 'Saving…' : 'Save changes'}
                       </button>
                       <button
                         className="btn btn-ghost"
@@ -307,7 +411,7 @@ export function ProjectsPage() {
                   </div>
                 ) : (
                   <button className="btn btn-ghost mt-1" onClick={() => openEdit(p)}>
-                    Assign manager / employees
+                    Edit project
                   </button>
                 )
               ) : null}

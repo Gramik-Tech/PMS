@@ -51,12 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const links = [
     ...adminLinks.filter((l) => hasPermission(l.permission)),
-    ...(isEmployeeOnly
-      ? [
-          { to: '/screenshots', label: 'Screenshots' },
-          { to: '/activity', label: 'My Activity' },
-        ]
-      : []),
+    ...(isEmployeeOnly ? [{ to: '/activity', label: 'My Activity' }] : []),
   ];
 
   const initials = (user?.fullName || 'U')

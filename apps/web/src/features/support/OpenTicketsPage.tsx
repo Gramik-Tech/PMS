@@ -98,7 +98,7 @@ export function OpenTicketsPage() {
     <SupportShell
       title="Open ticket"
       subtitle="Verify your email to view tickets raised with it."
-      backTo="/support"
+      backTo="/"
     >
       {step === 'email' && (
         <form onSubmit={sendOtp} className="space-y-4">

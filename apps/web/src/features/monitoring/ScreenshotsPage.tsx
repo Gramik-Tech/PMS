@@ -189,7 +189,7 @@ export function ScreenshotsPage() {
             <strong>No screenshots yet</strong>
             {isEmployeeOnly
               ? 'Click Capture screenshot (web), share your screen or window, then confirm.'
-              : 'Employees can capture from web, or use the desktop agent.'}
+              : 'Captures come from the desktop agent during scheduled work hours.'}
           </div>
         ) : isEmployeeOnly ? (
           empItems.map((s) => (

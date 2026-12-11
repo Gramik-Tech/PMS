@@ -30,6 +30,12 @@ function Protected({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function ScreenshotsRoute() {
+  const { isEmployeeOnly, homePath } = useAuth();
+  if (isEmployeeOnly) return <Navigate to={homePath} replace />;
+  return <ScreenshotsPage />;
+}
+
 function PublicHome() {
   const { user, loading, homePath } = useAuth();
   if (loading) {
@@ -72,7 +78,7 @@ export function App() {
                 <Route path="/kpis" element={<KpisPage />} />
                 <Route path="/activity" element={<ActivityPage />} />
                 <Route path="/monitoring" element={<MonitoringPage />} />
-                <Route path="/screenshots" element={<ScreenshotsPage />} />
+                <Route path="/screenshots" element={<ScreenshotsRoute />} />
                 <Route path="/devices" element={<DevicesPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route path="*" element={<HomeFallback />} />

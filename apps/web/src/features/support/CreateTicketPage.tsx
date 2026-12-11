@@ -80,7 +80,7 @@ export function CreateTicketPage() {
     <SupportShell
       title="Create ticket"
       subtitle="Verify your email, then describe the issue."
-      backTo="/support"
+      backTo="/"
     >
       {step === 'email' && (
         <form onSubmit={sendOtp} className="space-y-4">
@@ -217,11 +217,11 @@ export function CreateTicketPage() {
             <div className="mt-3 text-sm font-medium">{created.title}</div>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <Link to="/support/open" className="btn btn-primary">
+            <Link to="/open" className="btn btn-primary">
               Open tickets
             </Link>
-            <Link to="/support" className="btn btn-ghost">
-              Back to support
+            <Link to="/" className="btn btn-ghost">
+              Back to home
             </Link>
           </div>
         </div>
