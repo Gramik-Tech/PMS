@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { DashboardService } from './dashboard.service';
 import { DashboardController } from './dashboard.controller';
+import { WorkforceLiveService } from './workforce-live.service';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [AuthModule],
   controllers: [DashboardController],
-  providers: [DashboardService],
+  providers: [DashboardService, WorkforceLiveService],
 })
 export class DashboardModule {}

@@ -96,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       !user?.roles.some((r) => ['SUPER_ADMIN', 'ADMIN', 'IT_MANAGER'].includes(r)),
   );
   const primaryRole = user?.roles?.[0] || 'GUEST';
-  const homePath = isEmployeeOnly ? '/kpis' : '/home';
+  const homePath = '/home';
 
   return (
     <AuthContext.Provider

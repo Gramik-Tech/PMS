@@ -84,13 +84,6 @@ function HomeFallback() {
   return <Navigate to={homePath} replace />;
 }
 
-/** Employees use KPI dashboard as their home page. */
-function EmployeeHomeRedirect({ children }: { children: React.ReactNode }) {
-  const { isEmployeeOnly, homePath } = useAuth();
-  if (isEmployeeOnly) return <Navigate to={homePath} replace />;
-  return <>{children}</>;
-}
-
 const PM_ALLOWED_EXACT = new Set([
   '/home',
   '/projects',
@@ -139,11 +132,9 @@ export function App() {
                 <Route
                   path="/home"
                   element={
-                    <EmployeeHomeRedirect>
-                      <RequirePermission permission="monitoring.read">
-                        <DashboardPage />
-                      </RequirePermission>
-                    </EmployeeHomeRedirect>
+                    <RequirePermission permission="tasks.read">
+                      <DashboardPage />
+                    </RequirePermission>
                   }
                 />
                 <Route

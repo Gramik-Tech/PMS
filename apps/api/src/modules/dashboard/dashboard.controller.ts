@@ -1,13 +1,17 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { PermissionKey } from '@pms/shared';
 import { DashboardService } from './dashboard.service';
+import { WorkforceLiveService } from './workforce-live.service';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 
 @Controller('dashboard')
 @UseGuards(PermissionsGuard)
 export class DashboardController {
-  constructor(private dashboard: DashboardService) {}
+  constructor(
+    private dashboard: DashboardService,
+    private workforceLiveService: WorkforceLiveService,
+  ) {}
 
   @Get('summary')
   @RequirePermissions(PermissionKey.MONITORING_READ)
@@ -20,5 +24,33 @@ export class DashboardController {
   @RequirePermissions(PermissionKey.TASKS_READ)
   workforce() {
     return this.dashboard.workforce();
+  }
+
+  /**
+   * Read-only unified daily workforce dashboard for all authenticated roles.
+   * Permission: tasks.read (shared across Super Admin / Admin / PM / Employee).
+   */
+  @Get('workforce-live')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  workforceLive(
+    @Query('date') date?: string,
+    @Query('location') location?: string,
+    @Query('departmentId') departmentId?: string,
+    @Query('search') search?: string,
+    @Query('availability') availability?: string,
+  ) {
+    return this.workforceLiveService.overview({
+      date,
+      location,
+      departmentId,
+      search,
+      availability,
+    });
+  }
+
+  @Get('workforce-live/employees/:id')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  workforceLiveEmployee(@Param('id') id: string, @Query('date') date?: string) {
+    return this.workforceLiveService.employeeDetail(id, date);
   }
 }

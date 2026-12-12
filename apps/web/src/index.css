@@ -2635,3 +2635,344 @@ textarea {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* —— Unified workforce dashboard —— */
+.wf-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 900px) {
+  .wf-summary-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.wf-summary-card {
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  padding: 14px 16px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--border) 60%, transparent);
+  border-top: 3px solid var(--wf-tone, var(--accent));
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.wf-summary-card:hover,
+.wf-summary-card.active {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(6, 29, 43, 0.08);
+}
+
+.wf-summary-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.wf-summary-value {
+  margin-top: 6px;
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--wf-tone, var(--text));
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.85rem;
+}
+
+@media (min-width: 1100px) {
+  .wf-charts-grid {
+    grid-template-columns: 1.1fr 1.2fr 0.9fr;
+  }
+}
+
+.wf-card-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0 0 0.75rem;
+}
+
+.wf-donut-wrap {
+  position: relative;
+  height: 220px;
+}
+
+.wf-donut-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.wf-donut-center strong {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.wf-donut-center span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.wf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+
+.wf-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.wf-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.wf-overview-metrics,
+.wf-hours-grid,
+.wf-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wf-overview-metrics > div,
+.wf-hours-grid > div,
+.wf-stat {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--bg) 65%, var(--bg-elevated));
+}
+
+.wf-overview-metrics span,
+.wf-hours-grid span,
+.wf-stat span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.wf-overview-metrics strong,
+.wf-hours-grid strong,
+.wf-stat strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-hours-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+  overflow: hidden;
+}
+
+.wf-hours-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00865e, #34d399);
+}
+
+.wf-table thead th {
+  background: color-mix(in srgb, #00865e 14%, var(--bg-elevated));
+}
+
+.wf-row-click {
+  cursor: pointer;
+}
+
+.wf-row-click:hover {
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+
+.wf-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, #00865e 18%, white);
+  color: #065f46;
+  flex-shrink: 0;
+}
+
+.wf-avatar.lg {
+  width: 48px;
+  height: 48px;
+  font-size: 14px;
+  border-radius: 14px;
+}
+
+.wf-status-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wf-mini-bar {
+  margin-top: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+  overflow: hidden;
+  max-width: 110px;
+}
+
+.wf-mini-bar > div {
+  height: 100%;
+}
+
+.wf-medal {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wf-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(6, 29, 43, 0.4);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.wf-drawer {
+  width: min(100%, 460px);
+  height: 100%;
+  background: var(--bg-elevated);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  box-shadow: -12px 0 40px rgba(6, 29, 43, 0.16);
+}
+
+.wf-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wf-drawer-identity {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+
+.wf-drawer-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.wf-drawer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.wf-drawer-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.wf-drawer-tab {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wf-drawer-tab.active {
+  background: color-mix(in srgb, #00865e 14%, transparent);
+  color: #065f46;
+}
+
+.wf-drawer-body {
+  padding: 16px;
+  overflow: auto;
+  flex: 1;
+}
+
+.wf-section-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.wf-assign-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wf-assign-list li {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.wf-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.wf-empty strong {
+  display: block;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.dark .wf-avatar {
+  background: color-mix(in srgb, #34d399 22%, #0b1f1a);
+  color: #a7f3d0;
+}
+
+.dark .wf-drawer-tab.active {
+  color: #a7f3d0;
+}

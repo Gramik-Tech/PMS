@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 
 const adminLinks = [
-  { to: '/home', label: 'Dashboard', permission: 'monitoring.read' },
+  { to: '/home', label: 'Dashboard', permission: 'tasks.read' },
   { to: '/support-desk', label: 'All Tickets', permission: 'tickets.assign' },
   { to: '/support-desk/assigned', label: 'My Assigned Tickets', permission: 'tickets.read' },
   { to: '/employees', label: 'Employees', permission: 'employees.read' },
@@ -68,7 +68,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { theme, toggle } = useTheme();
 
   const links = [
-    ...(isEmployeeOnly ? [{ to: '/kpis', label: 'Dashboard' }] : []),
     ...adminLinks.filter((l) => {
       // Project Manager: only Dashboard, Projects, All Tickets, Employees, Task Planning.
       if (isProjectManager) {
@@ -77,10 +76,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (l.to === '/support-desk') return hasPermission('tickets.read');
         return hasPermission(l.permission);
       }
-      // Employees land on /kpis as home — hide duplicate KPI + monitoring home links.
-      if (isEmployeeOnly && (l.to === '/home' || l.to === '/kpis')) return false;
-      // Employees only see assigned tickets (not All Tickets).
+      // Employees: same workforce dashboard; hide admin-only All Tickets.
       if (isEmployeeOnly && l.to === '/support-desk') return false;
+      // Employees still get personal KPIs under KPI Management when permitted.
       return hasPermission(l.permission);
     }),
     ...(isEmployeeOnly ? [{ to: '/activity', label: 'My Activity' }] : []),
