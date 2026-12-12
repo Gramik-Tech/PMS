@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { notifyTimerChanged } from '../../lib/activeTimer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 import { TICKET_CATEGORIES } from './guestApi';
@@ -201,6 +202,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     setTimerBusy(true);
     try {
       const ticket = await startSupportTicketTimer(ticketId);
+      notifyTimerChanged();
       if (active?.id === ticketId) setActive(ticket);
       push('Timer started — you are locked busy on this ticket');
       setNow(Date.now());
@@ -216,6 +218,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     setTimerBusy(true);
     try {
       const ticket = await stopSupportTicketTimer(ticketId);
+      notifyTimerChanged();
       if (active?.id === ticketId) setActive(ticket);
       push('Timer stopped');
       setNow(Date.now());
