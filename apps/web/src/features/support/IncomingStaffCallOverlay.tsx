@@ -4,13 +4,24 @@ import { useAuth } from '../../lib/auth';
 import { startRingtoneLoop, unlockAudioPlayback, type RingtoneHandle } from './callAudio';
 import { TicketAudioCall } from './TicketAudioCall';
 import type { TicketCallState } from './ticketCallTypes';
-import { hangupSupportTicketCallKeepalive, signalSupportTicketCall } from './staffSupportApi';
+import {
+  getPeerCall,
+  hangupPeerCallKeepalive,
+  hangupSupportTicketCallKeepalive,
+  signalPeerCall,
+  signalSupportTicketCall,
+} from './staffSupportApi';
 import { useTicketAudioCall } from './useTicketAudioCall';
 
 type IncomingResponse = { calls: TicketCallState[] };
 
+function isPeerCall(call: TicketCallState | null | undefined) {
+  if (!call?.ticketId) return false;
+  return call.kind === 'peer' || String(call.ticketId).startsWith('peer_');
+}
+
 /**
- * Global ring for the assigned employee — works even if ticket drawer is closed.
+ * Global ring for assigned ticket calls + Employees list peer calls.
  */
 export function IncomingStaffCallOverlay() {
   const { user, hasPermission } = useAuth();
@@ -47,17 +58,28 @@ export function IncomingStaffCallOverlay() {
     return () => window.clearInterval(id);
   }, [canTickets, poll, user]);
 
+  const ticketId = remoteCall?.ticketId || incoming?.ticketId || null;
+  const peer = isPeerCall(remoteCall) || isPeerCall(incoming);
+
   useEffect(() => {
-    const ticketId = remoteCall?.ticketId || incoming?.ticketId;
     if (!ticketId) return;
     let cancelled = false;
     const tick = async () => {
       try {
-        const ticket = await api<{ call?: TicketCallState }>(`/support/tickets/${ticketId}`);
-        if (cancelled || !ticket.call) return;
-        setRemoteCall(ticket.call);
-        if (ticket.call.status === 'idle' || ticket.call.status === 'ended') {
-          setIncoming(null);
+        if (peer) {
+          const res = await getPeerCall(ticketId);
+          if (cancelled || !res.call) return;
+          setRemoteCall(res.call);
+          if (res.call.status === 'idle' || res.call.status === 'ended') {
+            setIncoming(null);
+          }
+        } else {
+          const ticket = await api<{ call?: TicketCallState }>(`/support/tickets/${ticketId}`);
+          if (cancelled || !ticket.call) return;
+          setRemoteCall(ticket.call);
+          if (ticket.call.status === 'idle' || ticket.call.status === 'ended') {
+            setIncoming(null);
+          }
         }
       } catch {
         /* ignore */
@@ -69,9 +91,7 @@ export function IncomingStaffCallOverlay() {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [incoming?.ticketId, remoteCall?.ticketId, remoteCall?.status]);
-
-  const ticketId = remoteCall?.ticketId || incoming?.ticketId || null;
+  }, [incoming?.ticketId, peer, remoteCall?.ticketId, remoteCall?.status, ticketId]);
 
   const audioCall = useTicketAudioCall({
     enabled: Boolean(ticketId && (incoming || remoteCall)),
@@ -80,12 +100,22 @@ export function IncomingStaffCallOverlay() {
     remoteCall,
     signal: async (payload) => {
       if (!ticketId) return;
+      if (peer) {
+        const res = await signalPeerCall({
+          ...payload,
+          callId: ticketId,
+        });
+        if (res?.call) setRemoteCall(res.call);
+        return res;
+      }
       const res = await signalSupportTicketCall(ticketId, payload);
       if (res?.call) setRemoteCall(res.call);
       return res;
     },
     hangupKeepalive: () => {
-      if (ticketId) hangupSupportTicketCallKeepalive(ticketId);
+      if (!ticketId) return;
+      if (peer) hangupPeerCallKeepalive(ticketId);
+      else hangupSupportTicketCallKeepalive(ticketId);
     },
   });
 
@@ -122,18 +152,18 @@ export function IncomingStaffCallOverlay() {
   if (!show) return null;
 
   return (
-    <div className="tk-incoming-overlay" role="dialog" aria-label="Incoming ticket call">
+    <div className="tk-incoming-overlay" role="dialog" aria-label="Incoming call">
       <div className="tk-incoming-card">
         <div className="tk-incoming-pulse" aria-hidden />
         <div className="tk-incoming-meta">
           <div className="tk-mono text-[var(--accent)]">
-            {incoming?.ticketNumber || remoteCall?.ticketNumber || 'Ticket call'}
+            {incoming?.ticketNumber || remoteCall?.ticketNumber || 'Incoming call'}
           </div>
           <h3 className="tk-incoming-caller">
             {incoming?.callerName || remoteCall?.callerName || 'Caller'}
           </h3>
           <p className="tk-incoming-calling">
-            {incoming?.callerTitle || remoteCall?.callerTitle || 'Support'}
+            {incoming?.callerTitle || remoteCall?.callerTitle || 'Team'}
             {' · '}
             Calling
           </p>

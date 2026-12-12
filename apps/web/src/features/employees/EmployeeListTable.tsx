@@ -88,7 +88,10 @@ function availabilityClass(kind: AvailabilityKind) {
 export function EmployeeListTable({
   rows,
   canWrite,
+  canCall,
+  selfUserId,
   onView,
+  onCall,
   page,
   pageSize,
   onPageChange,
@@ -96,7 +99,10 @@ export function EmployeeListTable({
 }: {
   rows: EmployeeDashboardRow[];
   canWrite: boolean;
+  canCall?: boolean;
+  selfUserId?: string | null;
   onView: (id: string) => void;
+  onCall?: (row: EmployeeDashboardRow) => void;
   page: number;
   pageSize: number;
   onPageChange: (page: number) => void;
@@ -189,6 +195,17 @@ export function EmployeeListTable({
                   </td>
                   <td>
                     <div className="flex items-center gap-1.5">
+                      {canCall && onCall && row.userId && row.userId !== selfUserId ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary emp-icon-btn"
+                          title={`Call ${row.fullName}`}
+                          aria-label={`Call ${row.fullName}`}
+                          onClick={() => onCall(row)}
+                        >
+                          Call
+                        </button>
+                      ) : null}
                       {canWrite ? (
                         <Link
                           className="btn btn-ghost emp-icon-btn"

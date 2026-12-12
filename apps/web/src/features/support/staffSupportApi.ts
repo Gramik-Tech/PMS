@@ -114,6 +114,40 @@ export function hangupSupportTicketCallKeepalive(id: string) {
   }
 }
 
+export function signalPeerCall(payload: import('./ticketCallTypes').TicketCallSignal) {
+  return api<{ success: boolean; call: import('./ticketCallTypes').TicketCallState }>(
+    '/support/peer-calls',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function getPeerCall(callId: string) {
+  return api<{ call: import('./ticketCallTypes').TicketCallState }>(
+    `/support/peer-calls/${callId}`,
+  );
+}
+
+export function hangupPeerCallKeepalive(callId: string) {
+  try {
+    const raw = localStorage.getItem('pms_tokens');
+    const tokens = raw ? (JSON.parse(raw) as { accessToken?: string }) : null;
+    const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1';
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (tokens?.accessToken) headers.Authorization = `Bearer ${tokens.accessToken}`;
+    void fetch(`${API_BASE}/support/peer-calls`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'hangup', callId }),
+      keepalive: true,
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
 export function fetchSupportAssignees() {
   return api<SupportAssignee[]>('/support/tickets/assignees');
 }

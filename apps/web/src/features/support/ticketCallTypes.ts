@@ -20,6 +20,8 @@ export type TicketCallState = {
   }>;
   role?: 'caller' | 'callee' | null;
   updatedAt: number;
+  /** ticket guest call vs staff↔staff (Employees list). */
+  kind?: 'ticket' | 'peer';
 };
 
 export type TicketCallSignal = {
@@ -30,4 +32,6 @@ export type TicketCallSignal = {
     sdpMid?: string | null;
     sdpMLineIndex?: number | null;
   };
+  callId?: string;
+  calleeUserId?: string;
 };

@@ -220,6 +220,7 @@ export function buildDashboardRows(args: {
 
       return {
         id: m.id,
+        userId: m.user.id,
         employeeCode: m.employeeCode,
         fullName: m.user.fullName,
         email: m.user.email,

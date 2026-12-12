@@ -10,11 +10,22 @@ import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AddSupportTicketCommentDto,
+  PeerCallSignalDto,
   SupportTicketCallAction,
   SupportTicketCallSignalDto,
   UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
 import { FreeFromTaskService } from '../notifications/free-from-task.service';
+import {
+  acceptPeerCall,
+  addPeerCallIce,
+  endPeerCall,
+  getActivePeerCallForUser,
+  getPeerCall,
+  heartbeatPeerCall,
+  invitePeerCall,
+  listIncomingPeerCalls,
+} from '../../common/peer-call.store';
 import {
   acceptTicketCall,
   addTicketCallIce,
@@ -249,9 +260,96 @@ export class SupportTicketsService {
     };
   }
 
-  /** Assigned person sees ringing calls here (even without ticket drawer open). */
+  /** Assigned ticket rings + staff↔staff peer rings (Employees Call). */
   async incomingCalls(user: AuthUser) {
-    return { calls: listIncomingStaffCalls(user.userId) };
+    return {
+      calls: [
+        ...listIncomingStaffCalls(user.userId),
+        ...listIncomingPeerCalls(user.userId),
+      ],
+    };
+  }
+
+  async getPeerCallState(user: AuthUser, callId: string) {
+    return { call: getPeerCall(callId, user.userId) };
+  }
+
+  async signalPeerCall(user: AuthUser, dto: PeerCallSignalDto) {
+    const me = await this.prisma.user.findUnique({
+      where: { id: user.userId },
+      select: {
+        fullName: true,
+        employeeProfile: { select: { designation: true } },
+      },
+    });
+    const name = me?.fullName || user.email?.split('@')[0] || 'Team';
+    const title = me?.employeeProfile?.designation || null;
+
+    try {
+      switch (dto.action) {
+        case SupportTicketCallAction.INVITE: {
+          if (!dto.sdp?.type || !dto.sdp?.sdp) {
+            throw new BadRequestException('Offer SDP required');
+          }
+          if (!dto.calleeUserId) {
+            throw new BadRequestException('calleeUserId required');
+          }
+          if (dto.calleeUserId === user.userId) {
+            throw new BadRequestException('Cannot call yourself');
+          }
+          const callee = await this.prisma.user.findUnique({
+            where: { id: dto.calleeUserId },
+            select: { id: true, fullName: true, isActive: true },
+          });
+          if (!callee?.isActive) throw new NotFoundException('Employee not found');
+          const call = invitePeerCall({
+            callerUserId: user.userId,
+            callerName: name,
+            callerTitle: title,
+            calleeUserId: callee.id,
+            calleeName: callee.fullName || 'Team',
+            offer: dto.sdp,
+          });
+          return { success: true, call };
+        }
+        case SupportTicketCallAction.ACCEPT: {
+          if (!dto.callId) throw new BadRequestException('callId required');
+          if (!dto.sdp?.type || !dto.sdp?.sdp) {
+            throw new BadRequestException('Answer SDP required');
+          }
+          acceptPeerCall(dto.callId, user.userId, dto.sdp);
+          break;
+        }
+        case SupportTicketCallAction.ICE: {
+          if (!dto.callId) throw new BadRequestException('callId required');
+          if (!dto.ice?.candidate) throw new BadRequestException('ICE candidate required');
+          addPeerCallIce(dto.callId, user.userId, dto.ice);
+          break;
+        }
+        case SupportTicketCallAction.REJECT:
+        case SupportTicketCallAction.HANGUP: {
+          const id =
+            dto.callId || getActivePeerCallForUser(user.userId)?.ticketId || null;
+          if (id) endPeerCall(id, user.userId);
+          break;
+        }
+        case SupportTicketCallAction.HEARTBEAT: {
+          if (!dto.callId) throw new BadRequestException('callId required');
+          heartbeatPeerCall(dto.callId, user.userId);
+          break;
+        }
+        default:
+          throw new BadRequestException('Unknown call action');
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException || err instanceof NotFoundException) throw err;
+      throw new BadRequestException(err instanceof Error ? err.message : 'Call failed');
+    }
+
+    return {
+      success: true,
+      call: dto.callId ? getPeerCall(dto.callId, user.userId) : getPeerCall('', user.userId),
+    };
   }
 
   async signalCall(user: AuthUser, id: string, dto: SupportTicketCallSignalDto) {

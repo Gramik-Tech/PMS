@@ -9,6 +9,7 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 import { EmployeeDetailDrawer } from '../kpis/EmployeeDetailDrawer';
+import { EmployeePeerCall } from './EmployeePeerCall';
 import {
   DatePreset,
   FilterOptions,
@@ -41,9 +42,14 @@ type TabKey = EmployeeListFilters['tab'];
 
 export function EmployeesPage() {
   const { push } = useToast();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const canWrite = hasPermission('employees.write');
   const canKpi = hasPermission('kpi.read');
+  const canCall = hasPermission('tickets.read');
+  const [peerCall, setPeerCall] = useState<{
+    userId: string;
+    name: string;
+  } | null>(null);
 
   const [draft, setDraft] = useState<EmployeeListFilters>(defaultEmployeeListFilters);
   const [filters, setFilters] = useState<EmployeeListFilters>(defaultEmployeeListFilters);
@@ -442,7 +448,10 @@ export function EmployeesPage() {
           <EmployeeListTable
             rows={filtered}
             canWrite={canWrite}
+            canCall={canCall}
+            selfUserId={user?.id}
             onView={openDetail}
+            onCall={(row) => setPeerCall({ userId: row.userId, name: row.fullName })}
             page={page}
             pageSize={pageSize}
             onPageChange={setPage}
@@ -460,6 +469,15 @@ export function EmployeesPage() {
         detail={detail as never}
         onClose={() => setDetailOpen(false)}
       />
+
+      {peerCall ? (
+        <EmployeePeerCall
+          key={peerCall.userId}
+          calleeUserId={peerCall.userId}
+          calleeName={peerCall.name}
+          onClose={() => setPeerCall(null)}
+        />
+      ) : null}
     </div>
   );
 }

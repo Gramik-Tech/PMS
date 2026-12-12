@@ -72,6 +72,8 @@ export type AvailabilityKind = 'busy' | 'assigned' | 'free' | 'leave';
 
 export type EmployeeDashboardRow = {
   id: string;
+  /** Auth user id — used for staff↔staff Call. */
+  userId: string;
   employeeCode: string;
   fullName: string;
   email: string;

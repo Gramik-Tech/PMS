@@ -14,6 +14,7 @@ import { RequirePermissions } from '../../common/decorators/permissions.decorato
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import {
   AddSupportTicketCommentDto,
+  PeerCallSignalDto,
   SupportTicketCallSignalDto,
   SupportTicketTypingDto,
   UpdateSupportTicketDto,
@@ -35,6 +36,18 @@ export class SupportTicketsController {
   @RequirePermissions(PermissionKey.TICKETS_READ)
   incomingCalls(@CurrentUser() user: AuthUser) {
     return this.supportTickets.incomingCalls(user);
+  }
+
+  @Get('peer-calls/:callId')
+  @RequirePermissions(PermissionKey.TICKETS_READ)
+  getPeerCall(@CurrentUser() user: AuthUser, @Param('callId') callId: string) {
+    return this.supportTickets.getPeerCallState(user, callId);
+  }
+
+  @Post('peer-calls')
+  @RequirePermissions(PermissionKey.TICKETS_READ)
+  signalPeerCall(@CurrentUser() user: AuthUser, @Body() dto: PeerCallSignalDto) {
+    return this.supportTickets.signalPeerCall(user, dto);
   }
 
   @Get('tickets/assignees')

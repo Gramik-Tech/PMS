@@ -90,3 +90,28 @@ export class SupportTicketCallSignalDto {
   @Type(() => SupportTicketCallIceDto)
   ice?: SupportTicketCallIceDto;
 }
+
+/** Staff↔staff direct call (Employees list). */
+export class PeerCallSignalDto {
+  @IsEnum(SupportTicketCallAction)
+  action!: SupportTicketCallAction;
+
+  @IsOptional()
+  @IsString()
+  callId?: string;
+
+  /** Required on invite — target user id. */
+  @IsOptional()
+  @IsString()
+  calleeUserId?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SupportTicketCallSdpDto)
+  sdp?: SupportTicketCallSdpDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SupportTicketCallIceDto)
+  ice?: SupportTicketCallIceDto;
+}
