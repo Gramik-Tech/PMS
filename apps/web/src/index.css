@@ -3687,6 +3687,248 @@ textarea {
   animation: live-pulse 1.8s ease-in-out infinite;
 }
 
+/* Developer Live Status (Dashboard) */
+.dev-live {
+  padding: 0.85rem 0.95rem 0.55rem;
+  overflow: hidden;
+}
+
+.dev-live__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin-bottom: 0.75rem;
+  padding: 0 0.15rem;
+}
+
+.dev-live__title-pill {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.42rem 0.95rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #1f6b45 0%, #2d8f5b 100%);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 8px rgba(31, 107, 69, 0.25);
+}
+
+.dev-live__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.dev-live__meta-text strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.dev-live__refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.dev-live__refresh:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
+}
+
+.dev-live__spin {
+  animation: dev-live-spin 0.45s linear;
+}
+
+@keyframes dev-live-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.dev-live__table thead th {
+  background: #eef8f1 !important;
+  color: #1f6b45;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.dev-live__person {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 10.5rem;
+}
+
+.dev-live__avatar {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.dev-live__avatar--green {
+  background: #2d8f5b;
+}
+.dev-live__avatar--blue {
+  background: #3b82f6;
+}
+.dev-live__avatar--orange {
+  background: #f59e0b;
+}
+.dev-live__avatar--violet {
+  background: #8b5cf6;
+}
+.dev-live__avatar--teal {
+  background: #14b8a6;
+}
+.dev-live__avatar--rose {
+  background: #f43f5e;
+}
+
+.dev-live__person-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.dev-live__name {
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.dev-live__role {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.dev-live__project {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #2563eb;
+  font-weight: 600;
+  text-decoration: none;
+  max-width: 220px;
+}
+
+.dev-live__project:hover {
+  text-decoration: underline;
+}
+
+.dev-live__project-muted {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.dev-live__ext {
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+.dev-live__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.dev-live__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.dev-live__badge-icon {
+  font-size: 0.55rem;
+  letter-spacing: -0.05em;
+}
+
+.dev-live__badge--working {
+  background: #e7f8ee;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+
+.dev-live__badge--break {
+  background: #fff4e5;
+  color: #c2410c;
+  border-color: #fdba74;
+}
+
+.dev-live__badge--free {
+  background: #eef2ff;
+  color: #4338ca;
+  border-color: #c7d2fe;
+}
+
+.dev-live__badge--assigned {
+  background: #fff7ed;
+  color: #b45309;
+  border-color: #fed7aa;
+}
+
+.dev-live__badge--done {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.dev-live__since {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  max-width: 15rem;
+  color: var(--text);
+}
+
+.dev-live__since-icon {
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+
+.dev-live__duration {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.dev-live__assign {
+  background: #16a34a !important;
+  border-color: #16a34a !important;
+  color: #fff !important;
+}
+
+.dev-live__assign:hover {
+  background: #15803d !important;
+  border-color: #15803d !important;
+}
+
 @keyframes live-pulse {
   0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
   50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 8%, transparent); }
