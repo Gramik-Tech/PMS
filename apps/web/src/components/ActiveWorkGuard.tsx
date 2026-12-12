@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { API_BASE, api } from '../lib/api';
+import { api } from '../lib/api';
 import {
   ActiveTimerResponse,
   notifyTimerChanged,
@@ -8,23 +8,13 @@ import {
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 
-type LeaveIntent = 'logout' | 'browser-cancel' | null;
+type LeaveIntent = 'logout' | null;
 
 function workLabel(active: ActiveTimerResponse | null) {
   if (!active?.item) return 'this work';
   const code = active.item.code?.trim();
   const title = active.item.title?.trim() || 'Untitled';
   return code ? `${code} — ${title}` : title;
-}
-
-function readAccessToken() {
-  try {
-    const raw = localStorage.getItem('pms_tokens');
-    if (!raw) return null;
-    return (JSON.parse(raw) as { accessToken?: string }).accessToken || null;
-  } catch {
-    return null;
-  }
 }
 
 const UNLOAD_SNAP_KEY = 'pms_timer_unload_snap';
@@ -34,25 +24,6 @@ type UnloadSnap = {
   id: string;
   at: number;
 };
-
-function stopTimerKeepalive(active: ActiveTimerResponse) {
-  if (!active.item || !active.kind) return;
-  const token = readAccessToken();
-  if (!token) return;
-  const path =
-    active.kind === 'TASK'
-      ? `/it/tasks/${active.item.id}/timer/stop`
-      : `/support/tickets/${active.item.id}/timer/stop`;
-  void fetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: '{}',
-    keepalive: true,
-  });
-}
 
 function readUnloadSnap(): UnloadSnap | null {
   try {
@@ -73,9 +44,6 @@ export function ActiveWorkGuard() {
   const [freedNotice, setFreedNotice] = useState<{ label: string } | null>(null);
   const activeRef = useRef<ActiveTimerResponse | null>(null);
   const stoppingOnLeaveRef = useRef(false);
-  const browserLeavePromptedRef = useRef(false);
-  const unloadAtRef = useRef(0);
-  const cancelStopStartedRef = useRef(false);
 
   useEffect(() => {
     activeRef.current = active;
@@ -104,7 +72,7 @@ export function ActiveWorkGuard() {
     };
   }, [refresh]);
 
-  // After reload: timer should still be running; if something killed it, restart.
+  // After reload: keep / restore the same timer — never leave Free after refresh.
   useEffect(() => {
     if (!user) return;
     const nav = performance.getEntriesByType('navigation')[0] as
@@ -112,8 +80,7 @@ export function ActiveWorkGuard() {
       | undefined;
     const snap = readUnloadSnap();
     sessionStorage.removeItem(UNLOAD_SNAP_KEY);
-    if (nav?.type !== 'reload' || !snap?.id || !snap.kind) return;
-    if (Date.now() - (snap.at || 0) > 60_000) return;
+    if (nav?.type !== 'reload') return;
 
     let cancelled = false;
     void (async () => {
@@ -124,7 +91,8 @@ export function ActiveWorkGuard() {
           setActive(data);
           return;
         }
-        // Safety net only — refresh must not leave the employee Free.
+        if (!snap?.id || !snap.kind) return;
+        if (Date.now() - (snap.at || 0) > 120_000) return;
         if (snap.kind === 'TASK') {
           await api(`/it/tasks/${snap.id}/timer/start`, { method: 'POST', body: '{}' });
         } else {
@@ -152,67 +120,13 @@ export function ActiveWorkGuard() {
     return () => document.documentElement.classList.remove('has-active-work');
   }, [isRunning]);
 
-  // Keep browser "Leave site?" dialog while a timer is running.
-  useEffect(() => {
-    if (!isRunning) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      browserLeavePromptedRef.current = true;
-      unloadAtRef.current = Date.now();
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [isRunning]);
-
-  // Browser Cancel on leave dialog (user stayed) → stop timer.
-  // Refresh / Leave confirmation unloads the page — do not treat that as Cancel.
-  useEffect(() => {
-    if (!isRunning) return;
-    const onBrowserCancel = () => {
-      if (!browserLeavePromptedRef.current) return;
-      if (document.visibilityState !== 'visible') return;
-      // pagehide just fired for refresh/leave — ignore Cancel path
-      if (Date.now() - unloadAtRef.current < 1500) return;
-      if (!activeRef.current?.active || !activeRef.current.item) return;
-      if (cancelStopStartedRef.current) return;
-      browserLeavePromptedRef.current = false;
-      cancelStopStartedRef.current = true;
-      const current = activeRef.current;
-      const label = workLabel(current);
-      stoppingOnLeaveRef.current = true;
-      stopTimerKeepalive(current);
-      setActive({ active: false, kind: null, item: null });
-      notifyTimerChanged();
-      setLeaveIntent(null);
-      setFreedNotice({ label });
-      push('Browser Cancel — timer band ho gaya. Aap Free from Tasks ho.');
-      window.setTimeout(() => {
-        cancelStopStartedRef.current = false;
-        stoppingOnLeaveRef.current = false;
-      }, 800);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') onBrowserCancel();
-    };
-    window.addEventListener('focus', onBrowserCancel);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.removeEventListener('focus', onBrowserCancel);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [isRunning, push]);
-
-  // Refresh / tab close: never stop the timer here — keep session running on server.
-  // Only stash a snap so a reload can restore if something else killed it.
+  // Refresh / tab close: never stop the timer — only save a restore snap.
   useEffect(() => {
     if (!isRunning) return;
     const onPageHide = (e: PageTransitionEvent) => {
       if (e.persisted) return;
       const current = activeRef.current;
       if (!current?.active || !current.item || !current.kind) return;
-      unloadAtRef.current = Date.now();
-      browserLeavePromptedRef.current = false;
       const snap: UnloadSnap = {
         kind: current.kind,
         id: current.item.id,
@@ -327,7 +241,6 @@ export function ActiveWorkGuard() {
 
   const label = active?.item ? workLabel(active) : '';
   const kindLabel = active?.kind === 'TICKET' ? 'ticket' : 'task';
-  const isBrowserCancel = leaveIntent === 'browser-cancel';
 
   return (
     <>
@@ -376,23 +289,11 @@ export function ActiveWorkGuard() {
             <div className="active-work-modal-icon" aria-hidden>
               <span className="active-work-modal-pulse" />
             </div>
-            <h3 id="active-work-modal-title">
-              {isBrowserCancel ? 'Browser Cancel — timer band' : 'Leave while timer is running?'}
-            </h3>
+            <h3 id="active-work-modal-title">Leave while timer is running?</h3>
             <p>
-              {isBrowserCancel ? (
-                <>
-                  Browser pe <strong>Cancel</strong> dabaya — timer <strong>band</strong> ho
-                  gaya aur aap <strong>Free from Tasks</strong> ho. Refresh pe timer close
-                  nahi hota.
-                </>
-              ) : (
-                <>
-                  Refresh / tab close pe timer <strong>chalta rehta hai</strong>. Logout se
-                  pehle Stop timer choose karo, warna aap busy rahoge. Admin / Project
-                  Manager ko har 5 minute notification milegi.
-                </>
-              )}
+              Refresh / tab close pe timer <strong>chalta rehta hai</strong>. Logout se
+              pehle Stop timer choose karo. Admin / Project Manager ko har 5 minute
+              notification milegi.
             </p>
             <p className="active-work-modal-task">
               Current {kindLabel}: <strong>{label}</strong>
@@ -412,7 +313,7 @@ export function ActiveWorkGuard() {
                 disabled={busy}
                 onClick={() => void stopTimerOnly()}
               >
-                Stop timer{leaveIntent === 'logout' ? ' & leave' : ''}
+                Stop timer & leave
               </button>
             </div>
           </div>
