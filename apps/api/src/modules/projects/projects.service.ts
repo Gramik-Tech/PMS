@@ -1,7 +1,13 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { TaskStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+
+type TaskProgressRow = {
+  status: TaskStatus | string;
+  completionPercentage?: number | null;
+};
 
 @Injectable()
 export class ProjectsService {
@@ -33,8 +39,34 @@ export class ProjectsService {
     if (!allowed) throw new ForbiddenException('Not assigned to this project');
   }
 
-  list(user: AuthUser) {
-    return this.prisma.project.findMany({
+  /** Progress from tasks: COMPLETED=100%, else completionPercentage (0–100). */
+  computeProgressFromTasks(tasks: TaskProgressRow[]) {
+    if (!tasks.length) return 0;
+    const sum = tasks.reduce((acc, t) => {
+      if (t.status === TaskStatus.COMPLETED) return acc + 100;
+      const pct = Number(t.completionPercentage ?? 0);
+      return acc + Math.min(100, Math.max(0, Number.isFinite(pct) ? pct : 0));
+    }, 0);
+    return Math.round(sum / tasks.length);
+  }
+
+  /** Recalculate and persist progress for one project (call after task status changes). */
+  async syncProgress(projectId: string | null | undefined) {
+    if (!projectId) return null;
+    const tasks = await this.prisma.itTask.findMany({
+      where: { projectId, deletedAt: null },
+      select: { status: true, completionPercentage: true },
+    });
+    const progress = this.computeProgressFromTasks(tasks);
+    return this.prisma.project.update({
+      where: { id: projectId },
+      data: { progress },
+      select: { id: true, progress: true },
+    });
+  }
+
+  async list(user: AuthUser) {
+    const projects = await this.prisma.project.findMany({
       where: {
         deletedAt: null,
         ...this.projectScope(user),
@@ -44,10 +76,42 @@ export class ProjectsService {
         members: {
           include: { employee: { include: { user: { select: { fullName: true } } } } },
         },
+        tasks: {
+          where: { deletedAt: null },
+          select: { status: true, completionPercentage: true },
+        },
         _count: { select: { tasks: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    const withProgress = projects.map((p) => {
+      const progress = this.computeProgressFromTasks(p.tasks);
+      const { tasks, ...rest } = p;
+      const completedTasks = tasks.filter((t) => t.status === TaskStatus.COMPLETED).length;
+      return {
+        ...rest,
+        progress,
+        taskStats: {
+          total: tasks.length,
+          completed: completedTasks,
+        },
+      };
+    });
+
+    // Keep stored progress in sync (fire-and-forget).
+    void Promise.all(
+      withProgress
+        .filter((p) => p.progress !== projects.find((x) => x.id === p.id)?.progress)
+        .map((p) =>
+          this.prisma.project.update({
+            where: { id: p.id },
+            data: { progress: p.progress },
+          }),
+        ),
+    ).catch(() => undefined);
+
+    return withProgress;
   }
 
   async get(id: string, user: AuthUser) {
@@ -63,7 +127,13 @@ export class ProjectsService {
     });
     if (!project) throw new NotFoundException('Project not found');
     this.assertCanView(project, user);
-    return project;
+    const progress = this.computeProgressFromTasks(project.tasks);
+    if (progress !== project.progress) {
+      void this.prisma.project
+        .update({ where: { id }, data: { progress } })
+        .catch(() => undefined);
+    }
+    return { ...project, progress };
   }
 
   async create(dto: CreateProjectDto) {

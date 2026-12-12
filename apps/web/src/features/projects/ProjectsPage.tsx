@@ -35,6 +35,7 @@ type Project = {
   manager?: { id?: string; user: { fullName: string } } | null;
   members?: ProjectMember[];
   _count?: { tasks: number };
+  taskStats?: { total: number; completed: number };
 };
 
 export function ProjectsPage() {
@@ -295,13 +296,18 @@ export function ProjectsPage() {
                 <div className="flex justify-between text-xs text-[var(--text-muted)]">
                   <span>Progress</span>
                   <span className="tabular-nums font-medium text-[var(--text)]">
-                    {p.progress || 0}%
+                    {Math.min(100, Math.max(0, p.progress ?? 0))}%
+                    {p.taskStats && p.taskStats.total > 0
+                      ? ` · ${p.taskStats.completed}/${p.taskStats.total} tasks`
+                      : ''}
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[var(--border)] overflow-hidden">
+                <div className="progress-track">
                   <div
-                    className="h-full bg-[var(--accent)]"
-                    style={{ width: `${p.progress || 0}%` }}
+                    className="progress-fill"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, p.progress ?? 0))}%`,
+                    }}
                   />
                 </div>
               </div>

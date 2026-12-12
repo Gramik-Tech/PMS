@@ -30,6 +30,7 @@ import {
   startOfIstDay,
 } from '../kpis/kpi-dashboard.util';
 import { FreeFromTaskService } from '../notifications/free-from-task.service';
+import { ProjectsService } from '../projects/projects.service';
 
 function formatHms(totalSec: number) {
   const sec = Math.max(0, Math.floor(totalSec));
@@ -63,6 +64,7 @@ export class TasksService {
   constructor(
     private prisma: PrismaService,
     private freeFromTask: FreeFromTaskService,
+    private projects: ProjectsService,
   ) {}
 
   private taskInclude = {
@@ -730,8 +732,8 @@ export class TasksService {
   }
 
   async update(id: string, dto: UpdateTaskDto, user: AuthUser) {
-    await this.get(id, user);
-    return this.prisma.itTask.update({
+    const existing = await this.get(id, user);
+    const updated = await this.prisma.itTask.update({
       where: { id },
       data: {
         title: dto.title,
@@ -753,6 +755,11 @@ export class TasksService {
       },
       include: this.taskInclude,
     });
+    const projectIds = new Set<string>();
+    if (existing.projectId) projectIds.add(existing.projectId);
+    if (updated.projectId) projectIds.add(updated.projectId);
+    await Promise.all([...projectIds].map((pid) => this.projects.syncProgress(pid)));
+    return updated;
   }
 
   async assign(id: string, dto: AssignTaskDto, user: AuthUser) {
@@ -813,6 +820,7 @@ export class TasksService {
         },
       }),
     ]);
+    await this.projects.syncProgress(task.projectId);
     return this.get(id, user);
   }
 
