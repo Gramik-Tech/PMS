@@ -8,7 +8,6 @@ import {
 } from '../../components/ui';
 import { api } from '../../lib/api';
 import { notifyTimerChanged } from '../../lib/activeTimer';
-import { scheduleFreeFromTaskNotification } from '../../lib/freeFromTaskNotify';
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
 import { TaskPlanningBoard, type PlanningResponse } from './TaskPlanningBoard';
@@ -441,7 +440,6 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     try {
       await api(`/it/tasks/${id}/timer/stop`, { method: 'POST', body: '{}' });
       notifyTimerChanged();
-      scheduleFreeFromTaskNotification();
       push('Timer stopped — Free from Tasks');
       setNow(Date.now());
       if (view === 'planning') await loadPlanning();

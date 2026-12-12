@@ -6,15 +6,6 @@ import {
   PMS_TIMER_CHANGED,
 } from '../lib/activeTimer';
 import { useAuth } from '../lib/auth';
-import {
-  FREE_FROM_TASK_MESSAGE,
-  PMS_FREE_FROM_TASK_SCHEDULED,
-  ensureNotificationPermission,
-  getFreeFromTaskNotifyAt,
-  markFreeFromTaskNotificationShown,
-  scheduleFreeFromTaskNotification,
-  showFreeFromTaskBrowserNotification,
-} from '../lib/freeFromTaskNotify';
 import { useToast } from '../lib/toast';
 
 type LeaveIntent = 'logout' | null;
@@ -64,7 +55,6 @@ export function ActiveWorkGuard() {
   const [freedNotice, setFreedNotice] = useState<{ label: string } | null>(null);
   const activeRef = useRef<ActiveTimerResponse | null>(null);
   const stoppingOnLeaveRef = useRef(false);
-  const notifyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     activeRef.current = active;
@@ -80,26 +70,6 @@ export function ActiveWorkGuard() {
     }
   }, [user]);
 
-  const fireFreeFromTaskNotification = useCallback(() => {
-    markFreeFromTaskNotificationShown();
-    showFreeFromTaskBrowserNotification();
-    push(FREE_FROM_TASK_MESSAGE);
-  }, [push]);
-
-  const armDelayedFreeNotification = useCallback(() => {
-    if (notifyTimerRef.current != null) {
-      window.clearTimeout(notifyTimerRef.current);
-      notifyTimerRef.current = null;
-    }
-    const at = getFreeFromTaskNotifyAt();
-    if (at == null) return;
-    const delay = Math.max(0, at - Date.now());
-    notifyTimerRef.current = window.setTimeout(() => {
-      notifyTimerRef.current = null;
-      fireFreeFromTaskNotification();
-    }, delay);
-  }, [fireFreeFromTaskNotification]);
-
   useEffect(() => {
     void refresh();
     const poll = window.setInterval(() => void refresh(), 15000);
@@ -113,19 +83,6 @@ export function ActiveWorkGuard() {
     };
   }, [refresh]);
 
-  useEffect(() => {
-    armDelayedFreeNotification();
-    const onScheduled = () => armDelayedFreeNotification();
-    window.addEventListener(PMS_FREE_FROM_TASK_SCHEDULED, onScheduled);
-    return () => {
-      window.removeEventListener(PMS_FREE_FROM_TASK_SCHEDULED, onScheduled);
-      if (notifyTimerRef.current != null) {
-        window.clearTimeout(notifyTimerRef.current);
-        notifyTimerRef.current = null;
-      }
-    };
-  }, [armDelayedFreeNotification]);
-
   const isRunning = Boolean(active?.active && active.item);
 
   useEffect(() => {
@@ -133,8 +90,7 @@ export function ActiveWorkGuard() {
     return () => document.documentElement.classList.remove('has-active-work');
   }, [isRunning]);
 
-  // No browser "Leave site?" dialog — Chrome cannot customize it.
-  // Leaving / closing the tab auto-stops the timer (Free from Tasks).
+  // Leaving / closing the tab auto-stops the timer; server notifies Emp/Admin/PM every 5 min.
   useEffect(() => {
     if (!isRunning) return;
     const onPageHide = () => {
@@ -142,7 +98,6 @@ export function ActiveWorkGuard() {
       if (!current?.active || !current.item || stoppingOnLeaveRef.current) return;
       stoppingOnLeaveRef.current = true;
       stopTimerKeepalive(current);
-      scheduleFreeFromTaskNotification();
       setActive({ active: false, kind: null, item: null });
       notifyTimerChanged();
     };
@@ -152,7 +107,6 @@ export function ActiveWorkGuard() {
 
   useEffect(() => {
     if (!isRunning) return;
-    void ensureNotificationPermission();
     const onClickCapture = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       const btn = target?.closest('button');
@@ -174,8 +128,6 @@ export function ActiveWorkGuard() {
   }, [freedNotice]);
 
   function afterFreed(label: string) {
-    scheduleFreeFromTaskNotification();
-    armDelayedFreeNotification();
     setFreedNotice({ label });
     push('Timer stopped — you are Free from Tasks');
   }
@@ -303,8 +255,8 @@ export function ActiveWorkGuard() {
             <h3 id="active-work-modal-title">Leave while timer is running?</h3>
             <p>
               Agar aap leave karte ho to timer band ho jayega aur aap{' '}
-              <strong>Free from Tasks</strong> ho jayenge. 5 minute baad notification
-              aayegi: <em>{FREE_FROM_TASK_MESSAGE}</em>
+              <strong>Free from Tasks</strong> ho jayenge. Admin / Project Manager ko har
+              5 minute notification milegi.
             </p>
             <p className="active-work-modal-task">
               Current {kindLabel}: <strong>{label}</strong>
@@ -347,8 +299,8 @@ export function ActiveWorkGuard() {
             </div>
             <h3>Timer band ho gaya</h3>
             <p>
-              Aap ab <strong>Free from Tasks</strong> ho. 5 minute baad notification
-              aayegi: <em>{FREE_FROM_TASK_MESSAGE}</em>
+              Aap ab <strong>Free from Tasks</strong> ho. Header bell pe Admin / PM /
+              aapko har 5 minute update milega jab tak naya task Start na ho.
             </p>
             {freedNotice.label ? (
               <p className="active-work-modal-task">{freedNotice.label}</p>
