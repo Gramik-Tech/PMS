@@ -159,11 +159,11 @@ export function ProjectsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="page-title">
-          {isProjectManager ? 'My Projects' : isEmployeeOnly ? 'My Projects' : 'Projects'}
+          {isEmployeeOnly ? 'My Projects' : 'Projects'}
         </h1>
         <p className="text-[var(--text-muted)] mt-1">
           {isProjectManager
-            ? 'Status of projects where you are the manager. View only — no changes.'
+            ? 'All projects — view only, no changes.'
             : isEmployeeOnly
               ? 'Only projects assigned to you are listed here.'
               : 'Create projects and assign a Project Manager + members.'}
@@ -236,14 +236,12 @@ export function ProjectsPage() {
         {items.length === 0 ? (
           <div className="card empty-state md:col-span-2 xl:col-span-3">
             <strong>
-              {isProjectManager || isEmployeeOnly
-                ? 'No projects assigned to you yet'
-                : 'No projects yet'}
+              {isEmployeeOnly ? 'No projects assigned to you yet' : 'No projects yet'}
             </strong>
-            {isProjectManager
-              ? 'Projects where you are the manager will show up here.'
-              : isEmployeeOnly
-                ? 'Assigned projects will show up here.'
+            {isEmployeeOnly
+              ? 'Assigned projects will show up here.'
+              : isProjectManager
+                ? 'Projects created by admins will appear here.'
                 : 'Create a project to start assigning managers and members.'}
           </div>
         ) : (

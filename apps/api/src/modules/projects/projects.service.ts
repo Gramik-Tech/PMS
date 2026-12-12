@@ -18,11 +18,8 @@ export class ProjectsService {
   }
 
   private projectScope(user: AuthUser) {
-    if (this.isAdminElevated(user)) return {};
-    if (this.isProjectManager(user)) {
-      if (!user.employeeId) return { id: '__none__' };
-      return { managerId: user.employeeId };
-    }
+    // Admins + Project Managers (view-only) see every project.
+    if (this.isAdminElevated(user) || this.isProjectManager(user)) return {};
     // Employee: only member projects
     if (user.employeeId) {
       return { members: { some: { employeeId: user.employeeId } } };
@@ -31,13 +28,7 @@ export class ProjectsService {
   }
 
   private assertCanView(project: { managerId: string | null; members: { employeeId: string }[] }, user: AuthUser) {
-    if (this.isAdminElevated(user)) return;
-    if (this.isProjectManager(user)) {
-      if (project.managerId !== user.employeeId) {
-        throw new ForbiddenException('Not the manager of this project');
-      }
-      return;
-    }
+    if (this.isAdminElevated(user) || this.isProjectManager(user)) return;
     const allowed = project.members.some((m) => m.employeeId === user.employeeId);
     if (!allowed) throw new ForbiddenException('Not assigned to this project');
   }
