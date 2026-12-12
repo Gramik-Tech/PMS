@@ -78,6 +78,58 @@ function todayIst(): string {
   }).format(new Date());
 }
 
+function toIstYmd(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
+const PENDING_STATUSES: TaskStatus[] = [
+  'NEW',
+  'TRIAGED',
+  'ASSIGNED',
+  'BLOCKED',
+  'REVIEW',
+];
+
+type ScheduleFilter = 'all' | 'working' | 'today' | 'upcoming';
+type StatusFilter = 'all' | 'pending' | 'in_progress' | 'completed';
+
+function matchesSchedule(task: Task, schedule: ScheduleFilter, today: string): boolean {
+  if (schedule === 'all') return true;
+  if (schedule === 'working') return Boolean(activeSession(task));
+
+  const start = toIstYmd(task.startDate);
+  const due = toIstYmd(task.dueDate);
+  const created = toIstYmd(task.createdAt);
+
+  if (schedule === 'today') {
+    if (activeSession(task)) return true;
+    if (start === today || due === today) return true;
+    if (start && start <= today && (!due || due >= today)) return true;
+    if (!start && !due && created === today) return true;
+    return false;
+  }
+
+  // upcoming
+  if (start && start > today) return true;
+  if (due && due > today && (!start || start > today)) return true;
+  return false;
+}
+
+function matchesStatusFilter(task: Task, status: StatusFilter): boolean {
+  if (status === 'all') return true;
+  if (status === 'pending') return PENDING_STATUSES.includes(task.status);
+  if (status === 'in_progress') return task.status === 'IN_PROGRESS';
+  return task.status === 'COMPLETED';
+}
+
 function formatHms(totalSec: number) {
   const sec = Math.max(0, Math.floor(totalSec));
   const h = Math.floor(sec / 3600);
@@ -120,6 +172,8 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
   const [items, setItems] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [search, setSearch] = useState('');
+  const [scheduleFilter, setScheduleFilter] = useState<ScheduleFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [now, setNow] = useState(Date.now());
   const [form, setForm] = useState({
     title: '',
@@ -223,6 +277,54 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     for (const t of items) map[t.status]?.push(t);
     return map;
   }, [items]);
+
+  const filteredMyTasks = useMemo(() => {
+    if (!mineOnly) return items;
+    const today = todayIst();
+    return items.filter(
+      (t) =>
+        matchesSchedule(t, scheduleFilter, today) && matchesStatusFilter(t, statusFilter),
+    );
+  }, [mineOnly, items, scheduleFilter, statusFilter]);
+
+  const myScheduleOptions = useMemo((): SegmentOption<ScheduleFilter>[] => {
+    const today = todayIst();
+    const counts = {
+      all: items.length,
+      working: items.filter((t) => matchesSchedule(t, 'working', today)).length,
+      today: items.filter((t) => matchesSchedule(t, 'today', today)).length,
+      upcoming: items.filter((t) => matchesSchedule(t, 'upcoming', today)).length,
+    };
+    return [
+      { value: 'all', label: 'All', count: counts.all },
+      { value: 'working', label: 'Currently Working', count: counts.working },
+      { value: 'today', label: "Today's Task", count: counts.today },
+      { value: 'upcoming', label: 'Upcoming Task', count: counts.upcoming },
+    ];
+  }, [items]);
+
+  const myStatusOptions = useMemo((): SegmentOption<StatusFilter>[] => {
+    const today = todayIst();
+    const inSchedule = items.filter((t) => matchesSchedule(t, scheduleFilter, today));
+    return [
+      { value: 'all', label: 'All Status', count: inSchedule.length },
+      {
+        value: 'pending',
+        label: 'Pending',
+        count: inSchedule.filter((t) => matchesStatusFilter(t, 'pending')).length,
+      },
+      {
+        value: 'in_progress',
+        label: 'In Progress',
+        count: inSchedule.filter((t) => matchesStatusFilter(t, 'in_progress')).length,
+      },
+      {
+        value: 'completed',
+        label: 'Completed',
+        count: inSchedule.filter((t) => matchesStatusFilter(t, 'completed')).length,
+      },
+    ];
+  }, [items, scheduleFilter]);
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -517,21 +619,74 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                 Search
               </button>
             </div>
-          ) : null}
+          ) : (
+            <div className="card p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Schedule
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setScheduleFilter('all');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Reset filters
+                </button>
+              </div>
+              <SegmentedControl
+                aria-label="Task schedule filter"
+                size="sm"
+                options={myScheduleOptions}
+                value={scheduleFilter}
+                onChange={setScheduleFilter}
+              />
+              <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                Status
+              </div>
+              <SegmentedControl
+                aria-label="Task status filter"
+                size="sm"
+                options={myStatusOptions}
+                value={statusFilter}
+                onChange={setStatusFilter}
+              />
+            </div>
+          )}
 
           {view === 'list' || mineOnly ? (
             <div className="card table-card">
-              {items.length === 0 ? (
+              {(mineOnly ? filteredMyTasks : items).length === 0 ? (
                 <EmptyState
                   title={
                     mineOnly && !myEmployeeId
                       ? 'Employee profile required'
-                      : 'No tasks yet'
+                      : mineOnly && items.length > 0
+                        ? 'No tasks match filters'
+                        : 'No tasks yet'
                   }
                   description={
                     mineOnly && !myEmployeeId
                       ? 'Link an employee profile to your user to use My Tasks.'
-                      : 'Create a task above to start tracking work.'
+                      : mineOnly && items.length > 0
+                        ? 'Try another schedule or status filter.'
+                        : 'Create a task above to start tracking work.'
+                  }
+                  action={
+                    mineOnly && items.length > 0 ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          setScheduleFilter('all');
+                          setStatusFilter('all');
+                        }}
+                      >
+                        Reset filters
+                      </button>
+                    ) : undefined
                   }
                 />
               ) : (
@@ -550,7 +705,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((t) => {
+                    {(mineOnly ? filteredMyTasks : items).map((t) => {
                       const running = activeSession(t);
                       const elapsed = liveElapsedSec(t, now);
                       const isDone = t.status === 'COMPLETED';
