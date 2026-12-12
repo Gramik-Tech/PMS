@@ -2,6 +2,8 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api
 
 type Tokens = { accessToken: string; refreshToken: string };
 
+export const PMS_AUTH_CLEARED = 'pms:auth-cleared';
+
 function getTokens(): Tokens | null {
   const raw = localStorage.getItem('pms_tokens');
   return raw ? (JSON.parse(raw) as Tokens) : null;
@@ -12,21 +14,45 @@ export function setTokens(tokens: Tokens | null) {
   else localStorage.setItem('pms_tokens', JSON.stringify(tokens));
 }
 
+function notifyAuthCleared() {
+  window.dispatchEvent(new Event(PMS_AUTH_CLEARED));
+}
+
+/** Only one refresh at a time — parallel 401s share this promise (avoids revoke races). */
+let refreshInFlight: Promise<string | null> | null = null;
+
 async function refreshAccessToken(): Promise<string | null> {
-  const tokens = getTokens();
-  if (!tokens?.refreshToken) return null;
-  const res = await fetch(`${API_BASE}/auth/refresh`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const tokens = getTokens();
+    if (!tokens?.refreshToken) return null;
+
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+    });
+
+    if (!res.ok) {
+      setTokens(null);
+      notifyAuthCleared();
+      return null;
+    }
+
+    const data = (await res.json()) as Tokens;
+    if (!data?.accessToken || !data?.refreshToken) {
+      setTokens(null);
+      notifyAuthCleared();
+      return null;
+    }
+    setTokens(data);
+    return data.accessToken;
+  })().finally(() => {
+    refreshInFlight = null;
   });
-  if (!res.ok) {
-    setTokens(null);
-    return null;
-  }
-  const data = (await res.json()) as Tokens;
-  setTokens(data);
-  return data.accessToken;
+
+  return refreshInFlight;
 }
 
 export async function api<T>(
@@ -43,8 +69,13 @@ export async function api<T>(
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (res.status === 401 && retry) {
-    const next = await refreshAccessToken();
-    if (next) return api<T>(path, options, false);
+    // Login / public auth routes should not trigger refresh+clear.
+    if (path.startsWith('/auth/login') || path.startsWith('/auth/refresh')) {
+      /* fall through */
+    } else {
+      const next = await refreshAccessToken();
+      if (next) return api<T>(path, options, false);
+    }
   }
 
   if (!res.ok) {

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { api, setTokens } from './api';
+import { api, PMS_AUTH_CLEARED, setTokens } from './api';
 
 type User = {
   id: string;
@@ -49,6 +49,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .then(setUser)
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
+  }, []);
+
+  // Token cleared after failed refresh (or race) — drop session UI without a stuck half-login.
+  useEffect(() => {
+    const onCleared = () => setUser(null);
+    window.addEventListener(PMS_AUTH_CLEARED, onCleared);
+    return () => window.removeEventListener(PMS_AUTH_CLEARED, onCleared);
   }, []);
 
   async function login(email: string, password: string) {
