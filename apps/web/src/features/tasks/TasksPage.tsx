@@ -766,19 +766,13 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                                 </button>
                                 <button
                                   type="button"
-                                  className="btn btn-primary btn-sm"
-                                  onClick={() => startTimer(t.id)}
-                                  disabled={Boolean(running) || isDone}
+                                  className={`btn btn-sm ${running ? 'btn-ghost' : 'btn-primary'}`}
+                                  onClick={() =>
+                                    running ? void stopTimer(t.id) : void startTimer(t.id)
+                                  }
+                                  disabled={isDone}
                                 >
-                                  Start
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => stopTimer(t.id)}
-                                  disabled={!running}
-                                >
-                                  Stop
+                                  {running ? 'Stop' : 'Start'}
                                 </button>
                                 {!isDone ? (
                                   <button
@@ -847,18 +841,13 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                               Edit
                             </button>
                             <button
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => startTimer(t.id)}
-                              disabled={Boolean(running)}
+                              className={`btn btn-sm ${running ? 'btn-ghost' : 'btn-primary'}`}
+                              onClick={() =>
+                                running ? void stopTimer(t.id) : void startTimer(t.id)
+                              }
+                              disabled={status === 'COMPLETED'}
                             >
-                              Start
-                            </button>
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => stopTimer(t.id)}
-                              disabled={!running}
-                            >
-                              Stop
+                              {running ? 'Stop' : 'Start'}
                             </button>
                             {status !== 'COMPLETED' ? (
                               <button
