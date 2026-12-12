@@ -257,6 +257,10 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
+    if (mineOnly && !myEmployeeId) {
+      push('Employee profile required to create My Tasks');
+      return;
+    }
     try {
       await api('/it/tasks', {
         method: 'POST',
@@ -267,9 +271,11 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
           projectId: form.projectId || undefined,
           startDate: form.startDate || undefined,
           dueDate: form.dueDate || undefined,
+          // Always attach to self so My Tasks / planning filters can see it.
+          assigneeId: myEmployeeId || undefined,
         }),
       });
-      push(isEmployeeOnly ? 'Task created and assigned to you' : 'Task created');
+      push(myEmployeeId ? 'Task created and assigned to you' : 'Task created');
       setForm({
         title: '',
         description: '',

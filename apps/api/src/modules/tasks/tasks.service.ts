@@ -544,9 +544,9 @@ export class TasksService {
   }
 
   async create(dto: CreateTaskDto, user: AuthUser) {
-    const elevated = this.isElevated(user);
-    // Employees create tasks for themselves unless an elevated role assigns someone else.
-    const assigneeId = dto.assigneeId || (!elevated ? user.employeeId || undefined : undefined);
+    // Default: assign to creator when they have an employee profile (Admin + Emp).
+    // Elevated roles can still pass a different assigneeId explicitly.
+    const assigneeId = dto.assigneeId || user.employeeId || undefined;
     const status = assigneeId ? TaskStatus.ASSIGNED : TaskStatus.NEW;
     const task = await this.prisma.itTask.create({
       data: {
