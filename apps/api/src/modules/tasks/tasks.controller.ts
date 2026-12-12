@@ -46,6 +46,12 @@ export class TasksController {
     return this.tasks.planning(user, query);
   }
 
+  /** Active task/ticket timer for the current employee (browser leave guard). */
+  @Get('active-timer')
+  activeTimer(@CurrentUser() user: AuthUser) {
+    return this.tasks.activeTimer(user);
+  }
+
   @Post()
   @RequirePermissions(PermissionKey.TASKS_WRITE)
   create(@Body() dto: CreateTaskDto, @CurrentUser() user: AuthUser) {

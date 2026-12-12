@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { BrandLogo } from './BrandLogo';
+import { ActiveWorkGuard } from './ActiveWorkGuard';
 import { CheckInPrompt } from '../features/kpis/CheckInPrompt';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
@@ -141,6 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="p-4 lg:p-6">{children}</main>
         <CheckInPrompt />
+        <ActiveWorkGuard />
       </div>
     </div>
   );

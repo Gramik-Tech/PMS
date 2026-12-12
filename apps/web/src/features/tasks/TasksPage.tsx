@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
+import { notifyTimerChanged } from '../../lib/activeTimer';
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
 import { TaskPlanningBoard, type PlanningResponse } from './TaskPlanningBoard';
@@ -305,6 +306,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
   async function startTimer(id: string) {
     try {
       await api(`/it/tasks/${id}/timer/start`, { method: 'POST', body: '{}' });
+      notifyTimerChanged();
       push('Timer started');
       setNow(Date.now());
       if (view === 'planning') await loadPlanning();
@@ -317,6 +319,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
   async function stopTimer(id: string) {
     try {
       await api(`/it/tasks/${id}/timer/stop`, { method: 'POST', body: '{}' });
+      notifyTimerChanged();
       push('Timer stopped');
       setNow(Date.now());
       if (view === 'planning') await loadPlanning();
@@ -342,6 +345,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     try {
       if (activeSession(task)) {
         await api(`/it/tasks/${task.id}/timer/stop`, { method: 'POST', body: '{}' });
+        notifyTimerChanged();
       }
       await api(`/it/tasks/${task.id}/status`, {
         method: 'POST',

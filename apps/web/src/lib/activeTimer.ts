@@ -1,0 +1,19 @@
+/** Broadcast when a task/ticket timer starts or stops so the leave guard refreshes. */
+export const PMS_TIMER_CHANGED = 'pms:timer-changed';
+
+export function notifyTimerChanged() {
+  window.dispatchEvent(new Event(PMS_TIMER_CHANGED));
+}
+
+export type ActiveTimerResponse = {
+  active: boolean;
+  kind: 'TASK' | 'TICKET' | null;
+  item: {
+    id: string;
+    title: string;
+    code: string | null;
+    status: string;
+    startedAt: string;
+    sessionId: string;
+  } | null;
+};

@@ -587,6 +587,74 @@ export class TasksService {
     return task;
   }
 
+  /** Current user's active work timer (task or support ticket), if any. */
+  async activeTimer(user: AuthUser) {
+    if (!user.employeeId) {
+      return { active: false as const, kind: null, item: null };
+    }
+
+    const [taskSession, ticketSession] = await Promise.all([
+      this.prisma.itTaskWorkSession.findFirst({
+        where: { employeeId: user.employeeId, isActive: true },
+        include: {
+          task: {
+            select: {
+              id: true,
+              title: true,
+              taskNumber: true,
+              status: true,
+            },
+          },
+        },
+      }),
+      this.prisma.guestTicketWorkSession.findFirst({
+        where: { employeeId: user.employeeId, isActive: true },
+        include: {
+          ticket: {
+            select: {
+              id: true,
+              title: true,
+              ticketNumber: true,
+              status: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    if (taskSession?.task) {
+      return {
+        active: true as const,
+        kind: 'TASK' as const,
+        item: {
+          id: taskSession.task.id,
+          title: taskSession.task.title,
+          code: taskSession.task.taskNumber,
+          status: taskSession.task.status,
+          startedAt: taskSession.startedAt.toISOString(),
+          sessionId: taskSession.id,
+        },
+      };
+    }
+
+    if (ticketSession?.ticket) {
+      return {
+        active: true as const,
+        kind: 'TICKET' as const,
+        item: {
+          id: ticketSession.ticket.id,
+          title: ticketSession.ticket.title,
+          code: ticketSession.ticket.ticketNumber,
+          status: ticketSession.ticket.status,
+          startedAt: ticketSession.startedAt.toISOString(),
+          sessionId: ticketSession.id,
+        },
+      };
+    }
+
+    return { active: false as const, kind: null, item: null };
+  }
+
   async create(dto: CreateTaskDto, user: AuthUser) {
     // Default: assign to creator when they have an employee profile (Admin + Emp).
     // Elevated roles can still pass a different assigneeId explicitly.
