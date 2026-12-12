@@ -93,7 +93,10 @@ function SummaryCard({
       style={{ ['--wf-tone' as string]: tone }}
       onClick={onClick}
     >
-      <div className="wf-summary-label">{label}</div>
+      <div className="wf-summary-top">
+        <span className="wf-summary-swatch" aria-hidden />
+        <div className="wf-summary-label">{label}</div>
+      </div>
       <div className="wf-summary-value">{value}</div>
     </button>
   );
@@ -249,77 +252,87 @@ export function WorkforceDashboard() {
     return data.employees;
   }, [data, availability]);
 
-  const filterActions = (
-    <>
-      <input
-        type="date"
-        className="input"
-        value={date}
-        onChange={(e) => setDate(e.target.value)}
-        aria-label="Dashboard date"
-      />
-      <select
-        className="input"
-        value={location}
-        onChange={(e) => setLocation(e.target.value)}
-        aria-label="Location filter"
-      >
-        <option value="">All locations</option>
-        {(data?.filters.locations || []).map((l) => (
-          <option key={l.value} value={l.value}>
-            {l.label}
-          </option>
-        ))}
-      </select>
-      <select
-        className="input"
-        value={departmentId}
-        onChange={(e) => setDepartmentId(e.target.value)}
-        aria-label="Department filter"
-      >
-        <option value="">All departments</option>
-        {(data?.filters.departments || []).map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.name}
-          </option>
-        ))}
-      </select>
-      <input
-        className="input"
-        placeholder="Search employee…"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        aria-label="Search employees"
-      />
-      <button type="button" className="btn btn-ghost" onClick={() => void load()}>
-        Refresh
-      </button>
-      <button type="button" className="btn btn-ghost" onClick={resetFilters}>
-        Reset
-      </button>
-    </>
-  );
-
   return (
     <div className="wf-page page-stack">
       <PageHeader
         title="Dashboard"
-        description="Live view of today's workforce, tasks and tickets."
+        description="Live workforce, tasks, and tickets for the selected day."
         meta={
           data ? (
             <>
-              {data.isToday ? (
-                <span className="live-dot" aria-label="Live today" title="Live" />
-              ) : null}
+              {data.isToday ? <span className="live-dot" aria-label="Live" title="Live" /> : null}
               <span className="text-xs text-[var(--text-muted)]">
-                {formatDateLabel(data.date, data.isToday)} · Updated{' '}
-                {formatUpdated(data.generatedAt)} · Read-only
+                {formatDateLabel(data.date, data.isToday)}
+                {' · '}
+                Updated {formatUpdated(data.generatedAt)}
+                {' · '}
+                Read-only
               </span>
             </>
           ) : null
         }
-        actions={filterActions}
       />
+
+      <div className="card wf-filter-bar">
+        <div className="wf-filter-fields">
+          <label className="wf-filter-field">
+            <span>Date</span>
+            <input
+              type="date"
+              className="input"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+          <label className="wf-filter-field">
+            <span>Location</span>
+            <select
+              className="input"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+            >
+              <option value="">All locations</option>
+              {(data?.filters.locations || []).map((l) => (
+                <option key={l.value} value={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="wf-filter-field">
+            <span>Department</span>
+            <select
+              className="input"
+              value={departmentId}
+              onChange={(e) => setDepartmentId(e.target.value)}
+            >
+              <option value="">All departments</option>
+              {(data?.filters.departments || []).map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="wf-filter-field wf-filter-search">
+            <span>Search</span>
+            <input
+              className="input"
+              placeholder="Employee name or code…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="wf-filter-actions">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>
+            Refresh
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={resetFilters}>
+            Reset
+          </button>
+        </div>
+      </div>
 
       {error ? <PageError message={error} onRetry={() => void load()} /> : null}
 
@@ -369,10 +382,10 @@ export function WorkforceDashboard() {
           </div>
 
           <div className="wf-charts-grid">
-            <div className="card p-4">
+            <div className="card wf-panel">
               <h2 className="wf-card-title">Workforce Status</h2>
               <div className="wf-donut-wrap">
-                <ResponsiveContainer width="100%" height={220}>
+                <ResponsiveContainer width="100%" height={200}>
                   <PieChart>
                     <Pie
                       data={donutData}
@@ -421,7 +434,7 @@ export function WorkforceDashboard() {
               </div>
             </div>
 
-            <div className="card p-4">
+            <div className="card wf-panel">
               <h2 className="wf-card-title">Task &amp; Ticket Overview</h2>
               <div className="wf-overview-metrics">
                 <div>
@@ -475,7 +488,7 @@ export function WorkforceDashboard() {
               </div>
             </div>
 
-            <div className="card p-4">
+            <div className="card wf-panel">
               <h2 className="wf-card-title">Today&apos;s Working Hours</h2>
               <div className="wf-hours-grid">
                 <div>

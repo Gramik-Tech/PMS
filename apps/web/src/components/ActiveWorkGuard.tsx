@@ -50,6 +50,11 @@ export function ActiveWorkGuard() {
   const isRunning = Boolean(active?.active && active.item);
 
   useEffect(() => {
+    document.documentElement.classList.toggle('has-active-work', isRunning);
+    return () => document.documentElement.classList.remove('has-active-work');
+  }, [isRunning]);
+
+  useEffect(() => {
     if (!isRunning) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
