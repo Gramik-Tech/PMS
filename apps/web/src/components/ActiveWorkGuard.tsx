@@ -8,7 +8,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 
-type LeaveIntent = 'logout' | null;
+type LeaveIntent = 'logout' | 'browser-cancel' | null;
 
 function workLabel(active: ActiveTimerResponse | null) {
   if (!active?.item) return 'this work';
@@ -55,6 +55,7 @@ export function ActiveWorkGuard() {
   const [freedNotice, setFreedNotice] = useState<{ label: string } | null>(null);
   const activeRef = useRef<ActiveTimerResponse | null>(null);
   const stoppingOnLeaveRef = useRef(false);
+  const browserLeavePromptedRef = useRef(false);
 
   useEffect(() => {
     activeRef.current = active;
@@ -90,13 +91,48 @@ export function ActiveWorkGuard() {
     return () => document.documentElement.classList.remove('has-active-work');
   }, [isRunning]);
 
-  // Leaving / closing the tab auto-stops the timer; server notifies Emp/Admin/PM every 5 min.
+  // Keep browser "Leave site?" dialog while a timer is running.
   useEffect(() => {
     if (!isRunning) return;
-    const onPageHide = () => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      browserLeavePromptedRef.current = true;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isRunning]);
+
+  // If user clicks Cancel on the browser leave dialog, page stays — show our custom popup.
+  useEffect(() => {
+    if (!isRunning) return;
+    const maybeShowCancelNotice = () => {
+      if (!browserLeavePromptedRef.current) return;
+      if (!activeRef.current?.active || !activeRef.current.item) return;
+      browserLeavePromptedRef.current = false;
+      setLeaveIntent('browser-cancel');
+      push('Timer abhi chal raha hai — aap page pe hi ho.');
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') maybeShowCancelNotice();
+    };
+    window.addEventListener('focus', maybeShowCancelNotice);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', maybeShowCancelNotice);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isRunning, push]);
+
+  // Confirmed leave (Leave button) — stop timer; server notifies Emp/Admin/PM every 5 min.
+  useEffect(() => {
+    if (!isRunning) return;
+    const onPageHide = (e: PageTransitionEvent) => {
+      if (e.persisted) return;
       const current = activeRef.current;
       if (!current?.active || !current.item || stoppingOnLeaveRef.current) return;
       stoppingOnLeaveRef.current = true;
+      browserLeavePromptedRef.current = false;
       stopTimerKeepalive(current);
       setActive({ active: false, kind: null, item: null });
       notifyTimerChanged();
@@ -204,6 +240,7 @@ export function ActiveWorkGuard() {
 
   const label = active?.item ? workLabel(active) : '';
   const kindLabel = active?.kind === 'TICKET' ? 'ticket' : 'task';
+  const isBrowserCancel = leaveIntent === 'browser-cancel';
 
   return (
     <>
@@ -252,11 +289,24 @@ export function ActiveWorkGuard() {
             <div className="active-work-modal-icon" aria-hidden>
               <span className="active-work-modal-pulse" />
             </div>
-            <h3 id="active-work-modal-title">Leave while timer is running?</h3>
+            <h3 id="active-work-modal-title">
+              {isBrowserCancel ? 'Aap page pe hi reh gaye' : 'Leave while timer is running?'}
+            </h3>
             <p>
-              Agar aap leave karte ho to timer band ho jayega aur aap{' '}
-              <strong>Free from Tasks</strong> ho jayenge. Admin / Project Manager ko har
-              5 minute notification milegi.
+              {isBrowserCancel ? (
+                <>
+                  Browser pe <strong>Cancel</strong> dabaya — timer abhi bhi chal raha hai.
+                  Agar leave / close karoge to timer band ho jayega aur aap{' '}
+                  <strong>Free from Tasks</strong> ho jayenge. Admin / Project Manager ko
+                  har 5 minute notification milegi.
+                </>
+              ) : (
+                <>
+                  Agar aap leave karte ho to timer band ho jayega aur aap{' '}
+                  <strong>Free from Tasks</strong> ho jayenge. Admin / Project Manager ko
+                  har 5 minute notification milegi.
+                </>
+              )}
             </p>
             <p className="active-work-modal-task">
               Current {kindLabel}: <strong>{label}</strong>
@@ -276,7 +326,7 @@ export function ActiveWorkGuard() {
                 disabled={busy}
                 onClick={() => void stopTimerOnly()}
               >
-                Stop timer & leave
+                Stop timer{leaveIntent === 'logout' ? ' & leave' : ''}
               </button>
             </div>
           </div>
