@@ -27,11 +27,39 @@ type UnloadSnap = {
 
 function readUnloadSnap(): UnloadSnap | null {
   try {
-    const raw = sessionStorage.getItem(UNLOAD_SNAP_KEY);
+    const raw =
+      sessionStorage.getItem(UNLOAD_SNAP_KEY) || localStorage.getItem(UNLOAD_SNAP_KEY);
     if (!raw) return null;
     return JSON.parse(raw) as UnloadSnap;
   } catch {
     return null;
+  }
+}
+
+function writeUnloadSnap(snap: UnloadSnap) {
+  const raw = JSON.stringify(snap);
+  try {
+    sessionStorage.setItem(UNLOAD_SNAP_KEY, raw);
+  } catch {
+    /* ignore */
+  }
+  try {
+    localStorage.setItem(UNLOAD_SNAP_KEY, raw);
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearUnloadSnap() {
+  try {
+    sessionStorage.removeItem(UNLOAD_SNAP_KEY);
+  } catch {
+    /* ignore */
+  }
+  try {
+    localStorage.removeItem(UNLOAD_SNAP_KEY);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -79,8 +107,12 @@ export function ActiveWorkGuard() {
       | PerformanceNavigationTiming
       | undefined;
     const snap = readUnloadSnap();
-    sessionStorage.removeItem(UNLOAD_SNAP_KEY);
-    if (nav?.type !== 'reload') return;
+    clearUnloadSnap();
+    // Also treat back-forward / some browsers that don't report "reload" but we have a fresh snap.
+    const looksLikeReload =
+      nav?.type === 'reload' ||
+      (Boolean(snap?.id) && Date.now() - (snap?.at || 0) < 15_000);
+    if (!looksLikeReload) return;
 
     let cancelled = false;
     void (async () => {
@@ -127,16 +159,11 @@ export function ActiveWorkGuard() {
       if (e.persisted) return;
       const current = activeRef.current;
       if (!current?.active || !current.item || !current.kind) return;
-      const snap: UnloadSnap = {
+      writeUnloadSnap({
         kind: current.kind,
         id: current.item.id,
         at: Date.now(),
-      };
-      try {
-        sessionStorage.setItem(UNLOAD_SNAP_KEY, JSON.stringify(snap));
-      } catch {
-        /* ignore */
-      }
+      });
     };
     window.addEventListener('pagehide', onPageHide);
     return () => window.removeEventListener('pagehide', onPageHide);
