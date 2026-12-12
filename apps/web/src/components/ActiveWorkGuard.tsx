@@ -74,7 +74,7 @@ export function ActiveWorkGuard() {
   const activeRef = useRef<ActiveTimerResponse | null>(null);
   const stoppingOnLeaveRef = useRef(false);
   const browserLeavePromptedRef = useRef(false);
-  const reloadGuardRef = useRef(false);
+  const unloadAtRef = useRef(0);
   const cancelStopStartedRef = useRef(false);
 
   useEffect(() => {
@@ -104,18 +104,7 @@ export function ActiveWorkGuard() {
     };
   }, [refresh]);
 
-  // F5 / Ctrl+R / Cmd+R → refresh guard (timer must stay open).
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) {
-        reloadGuardRef.current = true;
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  // After reload: if toolbar refresh stopped the timer, restart the same work.
+  // After reload: timer should still be running; if something killed it, restart.
   useEffect(() => {
     if (!user) return;
     const nav = performance.getEntriesByType('navigation')[0] as
@@ -124,6 +113,7 @@ export function ActiveWorkGuard() {
     const snap = readUnloadSnap();
     sessionStorage.removeItem(UNLOAD_SNAP_KEY);
     if (nav?.type !== 'reload' || !snap?.id || !snap.kind) return;
+    if (Date.now() - (snap.at || 0) > 60_000) return;
 
     let cancelled = false;
     void (async () => {
@@ -134,7 +124,7 @@ export function ActiveWorkGuard() {
           setActive(data);
           return;
         }
-        // Timer was closed by unload — reopen so refresh does not end the session.
+        // Safety net only — refresh must not leave the employee Free.
         if (snap.kind === 'TASK') {
           await api(`/it/tasks/${snap.id}/timer/start`, { method: 'POST', body: '{}' });
         } else {
@@ -167,6 +157,7 @@ export function ActiveWorkGuard() {
     if (!isRunning) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       browserLeavePromptedRef.current = true;
+      unloadAtRef.current = Date.now();
       e.preventDefault();
       e.returnValue = '';
     };
@@ -174,11 +165,15 @@ export function ActiveWorkGuard() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [isRunning]);
 
-  // Browser Cancel on leave dialog → stop timer (refresh does not use this path).
+  // Browser Cancel on leave dialog (user stayed) → stop timer.
+  // Refresh / Leave confirmation unloads the page — do not treat that as Cancel.
   useEffect(() => {
     if (!isRunning) return;
     const onBrowserCancel = () => {
       if (!browserLeavePromptedRef.current) return;
+      if (document.visibilityState !== 'visible') return;
+      // pagehide just fired for refresh/leave — ignore Cancel path
+      if (Date.now() - unloadAtRef.current < 1500) return;
       if (!activeRef.current?.active || !activeRef.current.item) return;
       if (cancelStopStartedRef.current) return;
       browserLeavePromptedRef.current = false;
@@ -208,15 +203,16 @@ export function ActiveWorkGuard() {
     };
   }, [isRunning, push]);
 
-  // Leave / tab close → stop. Refresh → keep (guard) or restore on next load.
+  // Refresh / tab close: never stop the timer here — keep session running on server.
+  // Only stash a snap so a reload can restore if something else killed it.
   useEffect(() => {
     if (!isRunning) return;
     const onPageHide = (e: PageTransitionEvent) => {
       if (e.persisted) return;
       const current = activeRef.current;
       if (!current?.active || !current.item || !current.kind) return;
-      if (stoppingOnLeaveRef.current) return;
-
+      unloadAtRef.current = Date.now();
+      browserLeavePromptedRef.current = false;
       const snap: UnloadSnap = {
         kind: current.kind,
         id: current.item.id,
@@ -227,20 +223,6 @@ export function ActiveWorkGuard() {
       } catch {
         /* ignore */
       }
-
-      // Refresh (F5 / Ctrl+R): do not close timer.
-      if (reloadGuardRef.current) {
-        reloadGuardRef.current = false;
-        browserLeavePromptedRef.current = false;
-        return;
-      }
-
-      // Confirmed leave / tab close — stop timer.
-      stoppingOnLeaveRef.current = true;
-      browserLeavePromptedRef.current = false;
-      stopTimerKeepalive(current);
-      setActive({ active: false, kind: null, item: null });
-      notifyTimerChanged();
     };
     window.addEventListener('pagehide', onPageHide);
     return () => window.removeEventListener('pagehide', onPageHide);
@@ -406,9 +388,9 @@ export function ActiveWorkGuard() {
                 </>
               ) : (
                 <>
-                  Agar aap leave karte ho to timer band ho jayega aur aap{' '}
-                  <strong>Free from Tasks</strong> ho jayenge. Refresh pe timer chalta
-                  rehta hai. Admin / Project Manager ko har 5 minute notification milegi.
+                  Refresh / tab close pe timer <strong>chalta rehta hai</strong>. Logout se
+                  pehle Stop timer choose karo, warna aap busy rahoge. Admin / Project
+                  Manager ko har 5 minute notification milegi.
                 </>
               )}
             </p>
