@@ -13,18 +13,8 @@ export function ChangePasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  if (loading) {
-    return (
-      <div className="login-page sd-login-page auth-loading">
-        <div className="auth-loading-brand">
-          <div className="page-loading-spinner" aria-hidden />
-          <span>Loading…</span>
-        </div>
-      </div>
-    );
-  }
-  if (!user) return <Navigate to="/login" replace />;
-  if (user && !user.mustChangePassword) {
+  if (!loading && !user) return <Navigate to="/login" replace />;
+  if (!loading && user && !user.mustChangePassword) {
     return <Navigate to={homePath} replace />;
   }
 
@@ -61,13 +51,13 @@ export function ChangePasswordPage() {
   return (
     <div className="login-page sd-login-page">
       <form onSubmit={onSubmit} className="card login-card space-y-4">
-        <div className="text-center sm:text-left">
-          <BrandLogo className="shell-logo shell-logo-lg mx-auto sm:mx-0" />
+        <div>
+          <BrandLogo className="shell-logo shell-logo-lg" />
           <div className="text-xs text-[var(--text-muted)] mt-2">First login security check</div>
         </div>
         <div>
           <h1 className="brand-serif text-2xl">Change password</h1>
-          <p className="text-sm text-[var(--text-muted)] mt-1.5">
+          <p className="text-sm text-[var(--text-muted)] mt-1">
             You must set a new password before using PMS. Current temporary password was shared by
             admin.
           </p>
