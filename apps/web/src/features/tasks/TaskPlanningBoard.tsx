@@ -850,7 +850,7 @@ export function TaskPlanningBoard({
                                       )}
                                     </td>
                                     <td>
-                                      {row.kind === 'TASK' && onEditTask ? (
+                                      {row.kind === 'TASK' && onEditTask && canAssign ? (
                                         <button
                                           type="button"
                                           className="btn btn-ghost btn-sm"
@@ -860,7 +860,7 @@ export function TaskPlanningBoard({
                                         </button>
                                       ) : row.kind === 'TICKET' ? (
                                         <Link
-                                          to="/support-desk/assigned"
+                                          to="/support-desk"
                                           className="btn btn-ghost btn-sm"
                                         >
                                           View Details

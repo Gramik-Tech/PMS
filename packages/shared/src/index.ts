@@ -169,11 +169,15 @@ export const ROLE_PERMISSIONS: Record<SystemRole, PermissionKey[]> = {
     PermissionKey.TICKETS_WRITE,
     PermissionKey.TICKETS_ASSIGN,
   ],
-  // Project managers: assigned projects + shared employee performance dashboard (read-only).
+  // Project managers: Dashboard / Projects / All Tickets / Employees / Task Planning (view-only).
+  // kpi.read is for Employees page metrics only — KPI menu is hidden in the PM portal.
   [SystemRole.PROJECT_MANAGER]: [
+    PermissionKey.MONITORING_READ,
     PermissionKey.PROJECTS_READ,
-    PermissionKey.KPI_READ,
+    PermissionKey.TICKETS_READ,
+    PermissionKey.EMPLOYEES_READ,
     PermissionKey.TASKS_READ,
+    PermissionKey.KPI_READ,
   ],
   [SystemRole.TEAM_LEADER]: [
     PermissionKey.TASKS_READ,

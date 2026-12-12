@@ -103,7 +103,8 @@ function liveElapsedSec(task: Task, nowMs: number) {
 
 export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
   const { push } = useToast();
-  const { isEmployeeOnly, user } = useAuth();
+  const { isEmployeeOnly, isProjectManager, hasPermission, user } = useAuth();
+  const canWrite = hasPermission('tasks.write') && !isProjectManager;
   const mineOnly = mode === 'mine' || isEmployeeOnly;
   const myEmployeeId = user?.employee?.id || null;
   const [view, setView] = useState<'planning' | 'kanban' | 'list'>(
@@ -425,23 +426,28 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
           onPlanEmployeeIdChange={setPlanEmployeeId}
           onRefresh={() => void loadPlanning()}
           now={now}
-          onEditTask={(taskId) => {
-            const existing = items.find((t) => t.id === taskId);
-            if (existing) {
-              openEdit(existing);
-              return;
-            }
-            api<Task>(`/it/tasks/${taskId}`)
-              .then((t) => openEdit(t))
-              .catch((err) =>
-                push(err instanceof Error ? err.message : 'Could not open task'),
-              );
-          }}
+          onEditTask={
+            canWrite
+              ? (taskId) => {
+                  const existing = items.find((t) => t.id === taskId);
+                  if (existing) {
+                    openEdit(existing);
+                    return;
+                  }
+                  api<Task>(`/it/tasks/${taskId}`)
+                    .then((t) => openEdit(t))
+                    .catch((err) =>
+                      push(err instanceof Error ? err.message : 'Could not open task'),
+                    );
+                }
+              : undefined
+          }
         />
       ) : null}
 
       {mode === 'mine' || view !== 'planning' ? (
         <>
+          {canWrite || isEmployeeOnly ? (
           <form onSubmit={onCreate} className="card p-3 flex flex-wrap items-center gap-2">
             <input
               className="input flex-1 min-w-[180px]"
@@ -488,6 +494,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
             </label>
             <button className="btn btn-primary shrink-0">Create task</button>
           </form>
+          ) : null}
 
           {!mineOnly ? (
             <div className="toolbar">
@@ -583,31 +590,37 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                             </div>
                           </td>
                           <td className="space-x-2">
-                            <button
-                              className="btn btn-ghost"
-                              onClick={() => openEdit(t)}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              className="btn btn-primary"
-                              onClick={() => startTimer(t.id)}
-                              disabled={Boolean(running) || isDone}
-                            >
-                              Start
-                            </button>
-                            <button
-                              className="btn btn-ghost"
-                              onClick={() => stopTimer(t.id)}
-                              disabled={!running}
-                            >
-                              Stop
-                            </button>
-                            {!isDone ? (
-                              <button className="btn btn-ghost" onClick={() => markDone(t)}>
-                                Done
-                              </button>
-                            ) : null}
+                            {canWrite || isEmployeeOnly ? (
+                              <>
+                                <button
+                                  className="btn btn-ghost"
+                                  onClick={() => openEdit(t)}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  className="btn btn-primary"
+                                  onClick={() => startTimer(t.id)}
+                                  disabled={Boolean(running) || isDone}
+                                >
+                                  Start
+                                </button>
+                                <button
+                                  className="btn btn-ghost"
+                                  onClick={() => stopTimer(t.id)}
+                                  disabled={!running}
+                                >
+                                  Stop
+                                </button>
+                                {!isDone ? (
+                                  <button className="btn btn-ghost" onClick={() => markDone(t)}>
+                                    Done
+                                  </button>
+                                ) : null}
+                              </>
+                            ) : (
+                              <span className="text-xs text-[var(--text-muted)]">View only</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -653,6 +666,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                             {formatHms(liveElapsedSec(t, now))}
                             {running ? ' • live' : ''}
                           </div>
+                          {(canWrite || isEmployeeOnly) ? (
                           <div className="mt-2 flex flex-wrap gap-1">
                             <button
                               className="btn btn-ghost btn-sm"
@@ -683,6 +697,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                               </button>
                             ) : null}
                           </div>
+                          ) : null}
                         </div>
                       );
                     })}

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { AppShell } from '../components/AppShell';
 import { LoginPage } from '../features/auth/LoginPage';
@@ -91,6 +91,24 @@ function EmployeeHomeRedirect({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+const PM_ALLOWED_EXACT = new Set([
+  '/home',
+  '/projects',
+  '/support-desk',
+  '/employees',
+  '/tasks',
+]);
+
+/** Project Managers may only open the view-only portal routes. */
+function ProjectManagerRouteGuard({ children }: { children: React.ReactNode }) {
+  const { isProjectManager, homePath } = useAuth();
+  const { pathname } = useLocation();
+  if (isProjectManager && !PM_ALLOWED_EXACT.has(pathname)) {
+    return <Navigate to={homePath} replace />;
+  }
+  return <>{children}</>;
+}
+
 export function App() {
   return (
     <Routes>
@@ -116,12 +134,15 @@ export function App() {
         element={
           <Protected>
             <AppShell>
+              <ProjectManagerRouteGuard>
               <Routes>
                 <Route
                   path="/home"
                   element={
                     <EmployeeHomeRedirect>
-                      <DashboardPage />
+                      <RequirePermission permission="monitoring.read">
+                        <DashboardPage />
+                      </RequirePermission>
                     </EmployeeHomeRedirect>
                   }
                 />
@@ -205,6 +226,7 @@ export function App() {
                 />
                 <Route path="*" element={<HomeFallback />} />
               </Routes>
+              </ProjectManagerRouteGuard>
             </AppShell>
           </Protected>
         }

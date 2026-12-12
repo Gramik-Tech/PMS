@@ -21,6 +21,15 @@ const adminLinks = [
   { to: '/reports', label: 'Reports', permission: 'monitoring.reports' },
 ];
 
+/** Project Manager portal: these menus only, all view-only. */
+const projectManagerPaths = new Set([
+  '/home',
+  '/projects',
+  '/support-desk',
+  '/employees',
+  '/tasks',
+]);
+
 const icons: Record<string, string> = {
   Dashboard: 'M4 13h7V4H4v9zm9 7h7V4h-7v16zM4 20h7v-5H4v5z',
   Employees: 'M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 20a8 8 0 0 1 16 0',
@@ -61,6 +70,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const links = [
     ...(isEmployeeOnly ? [{ to: '/kpis', label: 'Dashboard' }] : []),
     ...adminLinks.filter((l) => {
+      // Project Manager: only Dashboard, Projects, All Tickets, Employees, Task Planning.
+      if (isProjectManager) {
+        if (!projectManagerPaths.has(l.to)) return false;
+        // All Tickets is tickets.assign for admins; PMs use tickets.read (view-only).
+        if (l.to === '/support-desk') return hasPermission('tickets.read');
+        return hasPermission(l.permission);
+      }
       // Employees land on /kpis as home — hide duplicate KPI + monitoring home links.
       if (isEmployeeOnly && (l.to === '/home' || l.to === '/kpis')) return false;
       // Employees only see assigned tickets (not All Tickets).
@@ -113,7 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {isEmployeeOnly
             ? 'Tasks, projects, and your activity on the web. Desktop agent is optional for monitoring.'
             : isProjectManager
-              ? 'Read-only view of projects assigned to you as manager.'
+              ? 'View-only: Dashboard, Projects, All Tickets, Employees, and Task Planning.'
               : 'Admin console for employees, projects, tasks, and KPIs.'}
         </div>
       </aside>

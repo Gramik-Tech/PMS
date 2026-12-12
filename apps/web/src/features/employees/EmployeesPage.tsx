@@ -131,7 +131,7 @@ export function EmployeesPage() {
       } else {
         setKpiItems([]);
         setHoursItems([]);
-        push('KPI permission missing — hours and ranking unavailable.');
+        setFilterOptions(null);
       }
     } catch (e) {
       push(e instanceof Error ? e.message : 'Failed to load employees');

@@ -27,7 +27,12 @@ export class SupportTicketsService {
   constructor(private prisma: PrismaService) {}
 
   private canSeeAll(user: AuthUser) {
-    return user.permissions.includes(PermissionKey.TICKETS_ASSIGN);
+    // Assignees + Project Managers (tickets.read, view-only) can list the full desk.
+    if (user.permissions.includes(PermissionKey.TICKETS_ASSIGN)) return true;
+    return (
+      user.roles.includes('PROJECT_MANAGER') &&
+      user.permissions.includes(PermissionKey.TICKETS_READ)
+    );
   }
 
   private isElevated(user: AuthUser) {

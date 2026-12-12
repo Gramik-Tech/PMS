@@ -135,7 +135,8 @@ export function ProjectManagersPage() {
             </select>
           </label>
           <div className="md:col-span-2 text-xs text-[var(--text-muted)]">
-            Role is fixed to <b>PROJECT_MANAGER</b> (read-only project status after login).
+            Role is fixed to <b>PROJECT_MANAGER</b> (view-only: Dashboard, Projects, All
+            Tickets, Employees, Task Planning).
           </div>
           <div className="md:col-span-2">
             <button className="btn btn-primary">Create project manager</button>
