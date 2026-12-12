@@ -27,6 +27,14 @@ function readAccessToken() {
   }
 }
 
+const UNLOAD_SNAP_KEY = 'pms_timer_unload_snap';
+
+type UnloadSnap = {
+  kind: 'TASK' | 'TICKET';
+  id: string;
+  at: number;
+};
+
 function stopTimerKeepalive(active: ActiveTimerResponse) {
   if (!active.item || !active.kind) return;
   const token = readAccessToken();
@@ -46,6 +54,16 @@ function stopTimerKeepalive(active: ActiveTimerResponse) {
   });
 }
 
+function readUnloadSnap(): UnloadSnap | null {
+  try {
+    const raw = sessionStorage.getItem(UNLOAD_SNAP_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as UnloadSnap;
+  } catch {
+    return null;
+  }
+}
+
 export function ActiveWorkGuard() {
   const { user, logout } = useAuth();
   const { push } = useToast();
@@ -56,6 +74,8 @@ export function ActiveWorkGuard() {
   const activeRef = useRef<ActiveTimerResponse | null>(null);
   const stoppingOnLeaveRef = useRef(false);
   const browserLeavePromptedRef = useRef(false);
+  const reloadGuardRef = useRef(false);
+  const cancelStopStartedRef = useRef(false);
 
   useEffect(() => {
     activeRef.current = active;
@@ -84,6 +104,57 @@ export function ActiveWorkGuard() {
     };
   }, [refresh]);
 
+  // F5 / Ctrl+R / Cmd+R → refresh guard (timer must stay open).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) {
+        reloadGuardRef.current = true;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // After reload: if toolbar refresh stopped the timer, restart the same work.
+  useEffect(() => {
+    if (!user) return;
+    const nav = performance.getEntriesByType('navigation')[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    const snap = readUnloadSnap();
+    sessionStorage.removeItem(UNLOAD_SNAP_KEY);
+    if (nav?.type !== 'reload' || !snap?.id || !snap.kind) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await api<ActiveTimerResponse>('/it/tasks/active-timer');
+        if (cancelled) return;
+        if (data.active && data.item) {
+          setActive(data);
+          return;
+        }
+        // Timer was closed by unload — reopen so refresh does not end the session.
+        if (snap.kind === 'TASK') {
+          await api(`/it/tasks/${snap.id}/timer/start`, { method: 'POST', body: '{}' });
+        } else {
+          await api(`/support/tickets/${snap.id}/timer/start`, {
+            method: 'POST',
+            body: '{}',
+          });
+        }
+        if (cancelled) return;
+        notifyTimerChanged();
+        await refresh();
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, refresh]);
+
   const isRunning = Boolean(active?.active && active.item);
 
   useEffect(() => {
@@ -103,34 +174,68 @@ export function ActiveWorkGuard() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [isRunning]);
 
-  // If user clicks Cancel on the browser leave dialog, page stays — show our custom popup.
+  // Browser Cancel on leave dialog → stop timer (refresh does not use this path).
   useEffect(() => {
     if (!isRunning) return;
-    const maybeShowCancelNotice = () => {
+    const onBrowserCancel = () => {
       if (!browserLeavePromptedRef.current) return;
       if (!activeRef.current?.active || !activeRef.current.item) return;
+      if (cancelStopStartedRef.current) return;
       browserLeavePromptedRef.current = false;
-      setLeaveIntent('browser-cancel');
-      push('Timer abhi chal raha hai — aap page pe hi ho.');
+      cancelStopStartedRef.current = true;
+      const current = activeRef.current;
+      const label = workLabel(current);
+      stoppingOnLeaveRef.current = true;
+      stopTimerKeepalive(current);
+      setActive({ active: false, kind: null, item: null });
+      notifyTimerChanged();
+      setLeaveIntent(null);
+      setFreedNotice({ label });
+      push('Browser Cancel — timer band ho gaya. Aap Free from Tasks ho.');
+      window.setTimeout(() => {
+        cancelStopStartedRef.current = false;
+        stoppingOnLeaveRef.current = false;
+      }, 800);
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') maybeShowCancelNotice();
+      if (document.visibilityState === 'visible') onBrowserCancel();
     };
-    window.addEventListener('focus', maybeShowCancelNotice);
+    window.addEventListener('focus', onBrowserCancel);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('focus', maybeShowCancelNotice);
+      window.removeEventListener('focus', onBrowserCancel);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [isRunning, push]);
 
-  // Confirmed leave (Leave button) — stop timer; server notifies Emp/Admin/PM every 5 min.
+  // Leave / tab close → stop. Refresh → keep (guard) or restore on next load.
   useEffect(() => {
     if (!isRunning) return;
     const onPageHide = (e: PageTransitionEvent) => {
       if (e.persisted) return;
       const current = activeRef.current;
-      if (!current?.active || !current.item || stoppingOnLeaveRef.current) return;
+      if (!current?.active || !current.item || !current.kind) return;
+      if (stoppingOnLeaveRef.current) return;
+
+      const snap: UnloadSnap = {
+        kind: current.kind,
+        id: current.item.id,
+        at: Date.now(),
+      };
+      try {
+        sessionStorage.setItem(UNLOAD_SNAP_KEY, JSON.stringify(snap));
+      } catch {
+        /* ignore */
+      }
+
+      // Refresh (F5 / Ctrl+R): do not close timer.
+      if (reloadGuardRef.current) {
+        reloadGuardRef.current = false;
+        browserLeavePromptedRef.current = false;
+        return;
+      }
+
+      // Confirmed leave / tab close — stop timer.
       stoppingOnLeaveRef.current = true;
       browserLeavePromptedRef.current = false;
       stopTimerKeepalive(current);
@@ -290,21 +395,20 @@ export function ActiveWorkGuard() {
               <span className="active-work-modal-pulse" />
             </div>
             <h3 id="active-work-modal-title">
-              {isBrowserCancel ? 'Aap page pe hi reh gaye' : 'Leave while timer is running?'}
+              {isBrowserCancel ? 'Browser Cancel — timer band' : 'Leave while timer is running?'}
             </h3>
             <p>
               {isBrowserCancel ? (
                 <>
-                  Browser pe <strong>Cancel</strong> dabaya — timer abhi bhi chal raha hai.
-                  Agar leave / close karoge to timer band ho jayega aur aap{' '}
-                  <strong>Free from Tasks</strong> ho jayenge. Admin / Project Manager ko
-                  har 5 minute notification milegi.
+                  Browser pe <strong>Cancel</strong> dabaya — timer <strong>band</strong> ho
+                  gaya aur aap <strong>Free from Tasks</strong> ho. Refresh pe timer close
+                  nahi hota.
                 </>
               ) : (
                 <>
                   Agar aap leave karte ho to timer band ho jayega aur aap{' '}
-                  <strong>Free from Tasks</strong> ho jayenge. Admin / Project Manager ko
-                  har 5 minute notification milegi.
+                  <strong>Free from Tasks</strong> ho jayenge. Refresh pe timer chalta
+                  rehta hai. Admin / Project Manager ko har 5 minute notification milegi.
                 </>
               )}
             </p>
