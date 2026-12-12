@@ -13,6 +13,7 @@ import {
   AddGuestTicketCommentDto,
   CreateGuestTicketDto,
   RequestGuestOtpDto,
+  TicketCallSignalDto,
   TicketTypingDto,
   VerifyGuestOtpDto,
 } from './dto/guest-ticket.dto';
@@ -133,6 +134,21 @@ export class GuestTicketsController {
       extractGuestToken(authorization, guestHeader),
       id,
       Boolean(dto.typing),
+    );
+  }
+
+  @Post('tickets/:id/call')
+  @Throttle({ default: { ttl: 10_000, limit: 60 } })
+  signalCall(
+    @Param('id') id: string,
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-guest-token') guestHeader: string | undefined,
+    @Body() dto: TicketCallSignalDto,
+  ) {
+    return this.guestTickets.signalCall(
+      extractGuestToken(authorization, guestHeader),
+      id,
+      dto,
     );
   }
 }

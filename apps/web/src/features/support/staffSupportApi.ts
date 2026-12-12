@@ -82,6 +82,19 @@ export function setSupportTicketTyping(id: string, typing: boolean) {
   );
 }
 
+export function signalSupportTicketCall(
+  id: string,
+  payload: import('./ticketCallTypes').TicketCallSignal,
+) {
+  return api<{ success: boolean; call: import('./ticketCallTypes').TicketCallState }>(
+    `/support/tickets/${id}/call`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
 export function fetchSupportAssignees() {
   return api<SupportAssignee[]>('/support/tickets/assignees');
 }

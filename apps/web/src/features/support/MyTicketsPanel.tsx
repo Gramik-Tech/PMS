@@ -8,9 +8,11 @@ import {
   guestTicketStats,
   listGuestTickets,
   setGuestTicketTyping,
+  signalGuestTicketCall,
   TICKET_CATEGORIES,
 } from './guestApi';
 import { TechTeamStatusPanel } from './TechTeamStatusPanel';
+import { TicketAudioCall } from './TicketAudioCall';
 import {
   formatTicketDate,
   priorityClass,
@@ -18,6 +20,7 @@ import {
   statusClass,
   statusLabel,
 } from './ticketUi';
+import { useTicketAudioCall } from './useTicketAudioCall';
 import { useTicketLiveChat } from './useTicketLiveChat';
 
 type Tab = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
@@ -140,12 +143,31 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
     [active?.id, guestToken],
   );
 
+  const callBusy =
+    active?.call?.status === 'ringing' || active?.call?.status === 'active';
+
   useTicketLiveChat({
     enabled: Boolean(active),
     ticketId: active?.id,
+    pollMs: callBusy ? 900 : 2000,
     onPoll: pollActive,
     onTyping: publishTyping,
     replyText: reply,
+  });
+
+  const audioCall = useTicketAudioCall({
+    enabled: Boolean(active),
+    ticketId: active?.id,
+    party: 'guest',
+    remoteCall: active?.call,
+    signal: async (payload) => {
+      if (!active?.id) return;
+      const res = await signalGuestTicketCall(guestToken, active.id, payload);
+      if (res?.call) {
+        setActive((prev) => (prev ? { ...prev, call: res.call } : prev));
+      }
+      return res;
+    },
   });
 
   async function sendReply(e?: FormEvent) {
@@ -408,6 +430,18 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
                   ? `${peerTyping.map((t) => t.name).join(', ')} is typing…`
                   : '\u00a0'}
               </div>
+              <TicketAudioCall
+                ui={audioCall.ui}
+                error={audioCall.error}
+                muted={audioCall.muted}
+                peerName={active.call?.callerName || 'Support'}
+                remoteAudioRef={audioCall.remoteAudioRef}
+                onCall={() => void audioCall.startCall()}
+                onAccept={() => void audioCall.acceptCall()}
+                onReject={() => void audioCall.rejectCall()}
+                onHangup={() => void audioCall.hangup()}
+                onToggleMute={audioCall.toggleMute}
+              />
               <form onSubmit={(e) => void sendReply(e)} className="tk-reply-form tk-reply-sticky">
                 <textarea
                   className="input"

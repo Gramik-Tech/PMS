@@ -2,11 +2,14 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   MaxLength,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { GuestOtpPurpose, GuestTicketPriority } from '@prisma/client';
 
 export class RequestGuestOtpDto {
@@ -66,4 +69,48 @@ export class AddGuestTicketCommentDto {
 export class TicketTypingDto {
   @IsBoolean()
   typing!: boolean;
+}
+
+export class TicketCallSdpDto {
+  @IsString()
+  type!: string;
+
+  @IsString()
+  sdp!: string;
+}
+
+export class TicketCallIceDto {
+  @IsString()
+  candidate!: string;
+
+  @IsOptional()
+  @IsString()
+  sdpMid?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  sdpMLineIndex?: number | null;
+}
+
+export enum TicketCallAction {
+  INVITE = 'invite',
+  ACCEPT = 'accept',
+  REJECT = 'reject',
+  HANGUP = 'hangup',
+  ICE = 'ice',
+}
+
+export class TicketCallSignalDto {
+  @IsEnum(TicketCallAction)
+  action!: TicketCallAction;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TicketCallSdpDto)
+  sdp?: TicketCallSdpDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TicketCallIceDto)
+  ice?: TicketCallIceDto;
 }

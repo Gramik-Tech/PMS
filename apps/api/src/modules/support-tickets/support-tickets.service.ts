@@ -10,9 +10,18 @@ import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AddSupportTicketCommentDto,
+  SupportTicketCallAction,
+  SupportTicketCallSignalDto,
   UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
 import { FreeFromTaskService } from '../notifications/free-from-task.service';
+import {
+  acceptTicketCall,
+  addTicketCallIce,
+  endTicketCall,
+  getTicketCall,
+  inviteTicketCall,
+} from '../../common/ticket-call.store';
 import {
   markTicketRead,
   staffReaderKey,
@@ -234,7 +243,56 @@ export class SupportTicketsService {
     return {
       ...this.serialize({ ...ticket, unreadCount: 0 }, user.employeeId),
       typing: getTicketTyping(id, 'staff'),
+      call: getTicketCall(id, 'staff'),
     };
+  }
+
+  async signalCall(user: AuthUser, id: string, dto: SupportTicketCallSignalDto) {
+    const ticket = await this.prisma.guestTicket.findFirst({
+      where: { id, ...this.scopeWhere(user) },
+      select: { id: true },
+    });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+    const me = await this.prisma.user.findUnique({
+      where: { id: user.userId },
+      select: { fullName: true },
+    });
+    const name = me?.fullName || user.email?.split('@')[0] || 'Support';
+
+    try {
+      switch (dto.action) {
+        case SupportTicketCallAction.INVITE: {
+          if (!dto.sdp?.type || !dto.sdp?.sdp) {
+            throw new BadRequestException('Offer SDP required');
+          }
+          inviteTicketCall(id, 'staff', name, dto.sdp);
+          break;
+        }
+        case SupportTicketCallAction.ACCEPT: {
+          if (!dto.sdp?.type || !dto.sdp?.sdp) {
+            throw new BadRequestException('Answer SDP required');
+          }
+          acceptTicketCall(id, dto.sdp);
+          break;
+        }
+        case SupportTicketCallAction.ICE: {
+          if (!dto.ice?.candidate) throw new BadRequestException('ICE candidate required');
+          addTicketCallIce(id, 'staff', dto.ice);
+          break;
+        }
+        case SupportTicketCallAction.REJECT:
+        case SupportTicketCallAction.HANGUP:
+          endTicketCall(id);
+          break;
+        default:
+          throw new BadRequestException('Unknown call action');
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException || err instanceof NotFoundException) throw err;
+      throw new BadRequestException(err instanceof Error ? err.message : 'Call failed');
+    }
+
+    return { success: true, call: getTicketCall(id, 'staff') };
   }
 
   async setTyping(user: AuthUser, id: string, typing: boolean) {

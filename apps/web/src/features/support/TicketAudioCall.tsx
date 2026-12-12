@@ -1,0 +1,98 @@
+import type { RefObject } from 'react';
+import type { LocalCallUi } from './useTicketAudioCall';
+
+type Props = {
+  ui: LocalCallUi;
+  error: string | null;
+  muted: boolean;
+  peerName?: string | null;
+  remoteAudioRef: RefObject<HTMLAudioElement | null>;
+  onCall: () => void;
+  onAccept: () => void;
+  onReject: () => void;
+  onHangup: () => void;
+  onToggleMute: () => void;
+};
+
+export function TicketAudioCall({
+  ui,
+  error,
+  muted,
+  peerName,
+  remoteAudioRef,
+  onCall,
+  onAccept,
+  onReject,
+  onHangup,
+  onToggleMute,
+}: Props) {
+  const busy = ui === 'calling' || ui === 'connecting' || ui === 'active' || ui === 'incoming';
+
+  return (
+    <div className={`tk-call${busy ? ' is-busy' : ''}`}>
+      <audio ref={remoteAudioRef} autoPlay playsInline />
+      {ui === 'incoming' ? (
+        <div className="tk-call-banner is-incoming">
+          <div>
+            <strong>Incoming audio call</strong>
+            <div className="tk-call-sub">{peerName || 'Peer'} is calling…</div>
+          </div>
+          <div className="tk-call-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={onAccept}>
+              Accept
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onReject}>
+              Decline
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {ui === 'calling' || ui === 'connecting' || ui === 'active' ? (
+        <div className={`tk-call-banner${ui === 'active' ? ' is-active' : ''}`}>
+          <div>
+            <strong>
+              {ui === 'active'
+                ? 'On call'
+                : ui === 'connecting'
+                  ? 'Connecting…'
+                  : 'Calling…'}
+            </strong>
+            <div className="tk-call-sub">
+              Free audio · peer-to-peer · no third-party call app
+            </div>
+          </div>
+          <div className="tk-call-actions">
+            {ui === 'active' ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onToggleMute}>
+                {muted ? 'Unmute' : 'Mute'}
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-ghost btn-sm tk-call-end" onClick={onHangup}>
+              End
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {ui === 'ended' ? <div className="tk-call-note">Call ended</div> : null}
+      {error ? <div className="tk-call-error">{error}</div> : null}
+
+      {ui === 'idle' || ui === 'ended' ? (
+        <button type="button" className="tk-call-btn" onClick={onCall}>
+          <span className="tk-call-btn-icon" aria-hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2a1.2 1.2 0 0 1 1.2-.3c1.3.4 2.7.7 4.1.7a1.2 1.2 0 0 1 1.2 1.2V20a1.2 1.2 0 0 1-1.2 1.2C11.4 21.2 2.8 12.6 2.8 2.8A1.2 1.2 0 0 1 4 1.6h3.2A1.2 1.2 0 0 1 8.4 2.8c0 1.4.2 2.8.7 4.1a1.2 1.2 0 0 1-.3 1.2L6.6 10.8Z"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+          Audio call
+        </button>
+      ) : null}
+    </div>
+  );
+}

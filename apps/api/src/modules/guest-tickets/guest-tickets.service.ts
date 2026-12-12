@@ -14,8 +14,17 @@ import {
   AddGuestTicketCommentDto,
   CreateGuestTicketDto,
   RequestGuestOtpDto,
+  TicketCallAction,
+  TicketCallSignalDto,
   VerifyGuestOtpDto,
 } from './dto/guest-ticket.dto';
+import {
+  acceptTicketCall,
+  addTicketCallIce,
+  endTicketCall,
+  getTicketCall,
+  inviteTicketCall,
+} from '../../common/ticket-call.store';
 import {
   guestReaderKey,
   markTicketRead,
@@ -323,7 +332,57 @@ export class GuestTicketsService {
       ...serialized,
       unreadCount: 0,
       typing: getTicketTyping(id, 'guest'),
+      call: getTicketCall(id, 'guest'),
     };
+  }
+
+  async signalCall(
+    guestToken: string | undefined,
+    id: string,
+    dto: TicketCallSignalDto,
+  ) {
+    const guest = this.verifyGuestToken(guestToken);
+    const ticket = await this.prisma.guestTicket.findFirst({
+      where: { id, email: guest.email },
+      select: { id: true, requesterName: true, email: true },
+    });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+    const name = ticket.requesterName || ticket.email.split('@')[0] || 'Guest';
+
+    try {
+      switch (dto.action) {
+        case TicketCallAction.INVITE: {
+          if (!dto.sdp?.type || !dto.sdp?.sdp) {
+            throw new BadRequestException('Offer SDP required');
+          }
+          inviteTicketCall(id, 'guest', name, dto.sdp);
+          break;
+        }
+        case TicketCallAction.ACCEPT: {
+          if (!dto.sdp?.type || !dto.sdp?.sdp) {
+            throw new BadRequestException('Answer SDP required');
+          }
+          acceptTicketCall(id, dto.sdp);
+          break;
+        }
+        case TicketCallAction.ICE: {
+          if (!dto.ice?.candidate) throw new BadRequestException('ICE candidate required');
+          addTicketCallIce(id, 'guest', dto.ice);
+          break;
+        }
+        case TicketCallAction.REJECT:
+        case TicketCallAction.HANGUP:
+          endTicketCall(id);
+          break;
+        default:
+          throw new BadRequestException('Unknown call action');
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      throw new BadRequestException(err instanceof Error ? err.message : 'Call failed');
+    }
+
+    return { success: true, call: getTicketCall(id, 'guest') };
   }
 
   async setTyping(guestToken: string | undefined, id: string, typing: boolean) {

@@ -2598,6 +2598,94 @@ textarea {
   font-size: 0.72rem;
 }
 
+.tk-call {
+  padding: 0 16px 6px;
+  display: grid;
+  gap: 6px;
+}
+
+.tk-call-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--bg-elevated));
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tk-call-btn:hover {
+  background: color-mix(in srgb, var(--accent-soft) 95%, var(--bg-elevated));
+}
+
+.tk-call-btn-icon {
+  display: grid;
+  place-items: center;
+}
+
+.tk-call-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-muted);
+  font-size: 0.8rem;
+}
+
+.tk-call-banner.is-incoming {
+  border-color: color-mix(in srgb, #16a34a 40%, var(--border));
+  background: color-mix(in srgb, #dcfce7 70%, var(--bg-elevated));
+}
+
+.tk-call-banner.is-active {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 65%, var(--bg-elevated));
+}
+
+.tk-call-sub {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  margin-top: 2px;
+}
+
+.tk-call-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tk-call-end {
+  color: #b42318 !important;
+}
+
+.tk-call-note,
+.tk-call-error {
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.tk-call-error {
+  color: #b42318;
+}
+
+.tk-call-note {
+  color: var(--text-muted);
+}
+
+.tk-reply-with-call {
+  display: grid;
+  gap: 8px;
+}
+
 .tk-timer-box {
   display: flex;
   flex-wrap: wrap;

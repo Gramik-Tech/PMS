@@ -16,6 +16,7 @@ import {
   fetchSupportTicket,
   fetchSupportTickets,
   setSupportTicketTyping,
+  signalSupportTicketCall,
   startSupportTicketTimer,
   stopSupportTicketTimer,
   SupportAssignee,
@@ -23,6 +24,7 @@ import {
   SupportTicket,
   updateSupportTicket,
 } from './staffSupportApi';
+import { TicketAudioCall } from './TicketAudioCall';
 import {
   formatTicketDate,
   priorityClass,
@@ -30,6 +32,7 @@ import {
   statusClass,
   statusLabel,
 } from './ticketUi';
+import { useTicketAudioCall } from './useTicketAudioCall';
 import { useTicketLiveChat } from './useTicketLiveChat';
 
 type Mode = 'all' | 'assigned';
@@ -199,15 +202,34 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     [active?.id],
   );
 
+  const callBusy =
+    active?.call?.status === 'ringing' || active?.call?.status === 'active';
+
   useTicketLiveChat({
     enabled: Boolean(active),
     ticketId: active?.id,
+    pollMs: callBusy ? 900 : 2000,
     onPoll: pollActive,
     onTyping: publishTyping,
     replyText: reply,
   });
 
   const peerTyping = (active?.typing || []).filter((t) => t.party === 'guest');
+
+  const audioCall = useTicketAudioCall({
+    enabled: Boolean(active),
+    ticketId: active?.id,
+    party: 'staff',
+    remoteCall: active?.call,
+    signal: async (payload) => {
+      if (!active?.id) return;
+      const res = await signalSupportTicketCall(active.id, payload);
+      if (res?.call) {
+        setActive((prev) => (prev ? { ...prev, call: res.call } : prev));
+      }
+      return res;
+    },
+  });
 
   async function saveAssign() {
     if (!active || !canAssign) return;
@@ -709,6 +731,18 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                   ? `${peerTyping.map((t) => t.name).join(', ')} is typing…`
                   : '\u00a0'}
               </div>
+              <TicketAudioCall
+                ui={audioCall.ui}
+                error={audioCall.error}
+                muted={audioCall.muted}
+                peerName={active.call?.callerName || active.requesterName || active.email}
+                remoteAudioRef={audioCall.remoteAudioRef}
+                onCall={() => void audioCall.startCall()}
+                onAccept={() => void audioCall.acceptCall()}
+                onReject={() => void audioCall.rejectCall()}
+                onHangup={() => void audioCall.hangup()}
+                onToggleMute={audioCall.toggleMute}
+              />
               <form
                 onSubmit={(e) => void sendReply(e)}
                 className="tk-reply-form tk-reply-sticky"

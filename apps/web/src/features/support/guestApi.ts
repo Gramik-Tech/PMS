@@ -33,6 +33,7 @@ export type GuestTicket = {
   /** Peer messages not yet opened (WhatsApp-style). */
   unreadCount?: number;
   typing?: TicketTypingPeer[];
+  call?: import('./ticketCallTypes').TicketCallState;
   comments?: Array<{
     id: string;
     body: string;
@@ -180,6 +181,18 @@ export function setGuestTicketTyping(guestToken: string, id: string, typing: boo
   return guestFetch<{ success: boolean; typing: TicketTypingPeer[] }>(
     `/guest/tickets/${id}/typing`,
     { method: 'POST', body: JSON.stringify({ typing }) },
+    guestToken,
+  );
+}
+
+export function signalGuestTicketCall(
+  guestToken: string,
+  id: string,
+  payload: import('./ticketCallTypes').TicketCallSignal,
+) {
+  return guestFetch<{ success: boolean; call: import('./ticketCallTypes').TicketCallState }>(
+    `/guest/tickets/${id}/call`,
+    { method: 'POST', body: JSON.stringify(payload) },
     guestToken,
   );
 }

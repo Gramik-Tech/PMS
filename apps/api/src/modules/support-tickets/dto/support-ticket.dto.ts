@@ -1,12 +1,15 @@
 import {
   IsBoolean,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   MaxLength,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { GuestTicketPriority, GuestTicketStatus } from '@prisma/client';
 
 export class UpdateSupportTicketDto {
@@ -40,4 +43,48 @@ export class AddSupportTicketCommentDto {
 export class SupportTicketTypingDto {
   @IsBoolean()
   typing!: boolean;
+}
+
+export class SupportTicketCallSdpDto {
+  @IsString()
+  type!: string;
+
+  @IsString()
+  sdp!: string;
+}
+
+export class SupportTicketCallIceDto {
+  @IsString()
+  candidate!: string;
+
+  @IsOptional()
+  @IsString()
+  sdpMid?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  sdpMLineIndex?: number | null;
+}
+
+export enum SupportTicketCallAction {
+  INVITE = 'invite',
+  ACCEPT = 'accept',
+  REJECT = 'reject',
+  HANGUP = 'hangup',
+  ICE = 'ice',
+}
+
+export class SupportTicketCallSignalDto {
+  @IsEnum(SupportTicketCallAction)
+  action!: SupportTicketCallAction;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SupportTicketCallSdpDto)
+  sdp?: SupportTicketCallSdpDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SupportTicketCallIceDto)
+  ice?: SupportTicketCallIceDto;
 }
