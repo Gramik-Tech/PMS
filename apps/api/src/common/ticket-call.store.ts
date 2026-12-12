@@ -20,6 +20,8 @@ export type CallSession = {
   callerName: string;
   callee: CallParty;
   calleeUserId: string | null;
+  /** Ticket creator email when callee is guest. */
+  guestEmail: string | null;
   offer: SdpPayload | null;
   answer: SdpPayload | null;
   iceCaller: IcePayload[];
@@ -113,6 +115,7 @@ export function inviteTicketCall(opts: {
   callerName: string;
   callee: CallParty;
   calleeUserId?: string | null;
+  guestEmail?: string | null;
   offer: SdpPayload;
 }) {
   const existing = prune(opts.ticketId);
@@ -121,6 +124,9 @@ export function inviteTicketCall(opts: {
   }
   if (opts.callee === 'staff' && !opts.calleeUserId) {
     throw new Error('Assign an employee first, then call');
+  }
+  if (opts.callee === 'guest' && !opts.guestEmail?.trim()) {
+    throw new Error('Guest email missing for call');
   }
   const session: CallSession = {
     ticketId: opts.ticketId,
@@ -132,6 +138,7 @@ export function inviteTicketCall(opts: {
     callerName: opts.callerName || (opts.caller === 'staff' ? 'Support' : 'Guest'),
     callee: opts.callee,
     calleeUserId: opts.calleeUserId || null,
+    guestEmail: opts.guestEmail?.trim().toLowerCase() || null,
     offer: opts.offer,
     answer: null,
     iceCaller: [],
@@ -204,6 +211,19 @@ export function listIncomingStaffCalls(userId: string) {
     if (!s || s.status !== 'ringing') continue;
     if (s.callee !== 'staff' || s.calleeUserId !== userId) continue;
     out.push(getTicketCall(ticketId, 'staff', userId));
+  }
+  return out;
+}
+
+/** Ringing calls for the ticket creator (guest email). */
+export function listIncomingGuestCalls(email: string) {
+  const key = email.trim().toLowerCase();
+  const out: ReturnType<typeof getTicketCall>[] = [];
+  for (const ticketId of store.keys()) {
+    const s = prune(ticketId);
+    if (!s || s.status !== 'ringing') continue;
+    if (s.callee !== 'guest' || s.guestEmail !== key) continue;
+    out.push(getTicketCall(ticketId, 'guest'));
   }
   return out;
 }

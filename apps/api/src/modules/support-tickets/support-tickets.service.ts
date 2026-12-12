@@ -278,35 +278,18 @@ export class SupportTicketsService {
           if (!dto.sdp?.type || !dto.sdp?.sdp) {
             throw new BadRequestException('Offer SDP required');
           }
-          // Call always rings the assigned person. If I'm the assignee, ring guest.
-          const iAmAssignee = ticket.assignedToId === user.userId;
-          if (!ticket.assignedToId) {
-            throw new BadRequestException('Assign an employee first, then start the call');
-          }
-          if (iAmAssignee) {
-            inviteTicketCall({
-              ticketId: id,
-              ticketNumber: ticket.ticketNumber,
-              title: ticket.title,
-              caller: 'staff',
-              callerUserId: user.userId,
-              callerName: name,
-              callee: 'guest',
-              offer: dto.sdp,
-            });
-          } else {
-            inviteTicketCall({
-              ticketId: id,
-              ticketNumber: ticket.ticketNumber,
-              title: ticket.title,
-              caller: 'staff',
-              callerUserId: user.userId,
-              callerName: name,
-              callee: 'staff',
-              calleeUserId: ticket.assignedToId,
-              offer: dto.sdp,
-            });
-          }
+          // Tech team call always rings the ticket creator (guest email).
+          inviteTicketCall({
+            ticketId: id,
+            ticketNumber: ticket.ticketNumber,
+            title: ticket.title,
+            caller: 'staff',
+            callerUserId: user.userId,
+            callerName: name,
+            callee: 'guest',
+            guestEmail: ticket.email,
+            offer: dto.sdp,
+          });
           break;
         }
         case SupportTicketCallAction.ACCEPT: {

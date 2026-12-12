@@ -137,6 +137,17 @@ export class GuestTicketsController {
     );
   }
 
+  @Get('calls/incoming')
+  @Throttle({ default: { ttl: 10_000, limit: 60 } })
+  incomingCalls(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-guest-token') guestHeader: string | undefined,
+  ) {
+    return this.guestTickets.incomingCalls(
+      extractGuestToken(authorization, guestHeader),
+    );
+  }
+
   @Post('tickets/:id/call')
   @Throttle({ default: { ttl: 10_000, limit: 60 } })
   signalCall(

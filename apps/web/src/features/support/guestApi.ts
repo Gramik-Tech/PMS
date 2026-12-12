@@ -197,6 +197,14 @@ export function signalGuestTicketCall(
   );
 }
 
+export function fetchGuestIncomingCalls(guestToken: string) {
+  return guestFetch<{ calls: import('./ticketCallTypes').TicketCallState[] }>(
+    '/guest/calls/incoming',
+    { method: 'GET' },
+    guestToken,
+  );
+}
+
 export function fetchTechTeamStatus() {
   return guestFetch<TechTeamStatusResponse>('/guest/tech-team-status', { method: 'GET' });
 }

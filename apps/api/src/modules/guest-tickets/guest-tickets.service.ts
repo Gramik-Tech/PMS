@@ -24,6 +24,7 @@ import {
   endTicketCall,
   getTicketCall,
   inviteTicketCall,
+  listIncomingGuestCalls,
 } from '../../common/ticket-call.store';
 import {
   guestReaderKey,
@@ -377,6 +378,7 @@ export class GuestTicketsService {
             title: ticket.title,
             caller: 'guest',
             callerName: name,
+            guestEmail: ticket.email,
             callee: 'staff',
             calleeUserId: ticket.assignedToId,
             offer: dto.sdp,
@@ -408,6 +410,12 @@ export class GuestTicketsService {
     }
 
     return { success: true, call: getTicketCall(id, 'guest') };
+  }
+
+  /** Ticket creator sees ringing calls on any pre-login support page. */
+  async incomingCalls(guestToken: string | undefined) {
+    const guest = this.verifyGuestToken(guestToken);
+    return { calls: listIncomingGuestCalls(guest.email) };
   }
 
   async setTyping(guestToken: string | undefined, id: string, typing: boolean) {

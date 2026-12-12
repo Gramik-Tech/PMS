@@ -19,6 +19,7 @@ import { SupportLandingPage } from '../features/support/SupportLandingPage';
 import { CreateTicketPage } from '../features/support/CreateTicketPage';
 import { OpenTicketsPage } from '../features/support/OpenTicketsPage';
 import { HelpFaqPage } from '../features/support/HelpFaqPage';
+import { IncomingGuestCallOverlay } from '../features/support/IncomingGuestCallOverlay';
 import { StaffSupportPage } from '../features/support/StaffSupportPage';
 
 function AuthLoading() {
@@ -104,6 +105,8 @@ function ProjectManagerRouteGuard({ children }: { children: React.ReactNode }) {
 
 export function App() {
   return (
+    <>
+    <IncomingGuestCallOverlay />
     <Routes>
       <Route path="/" element={<PublicHome />} />
       <Route path="/create" element={<CreateTicketPage />} />
@@ -223,5 +226,6 @@ export function App() {
         }
       />
     </Routes>
+    </>
   );
 }
