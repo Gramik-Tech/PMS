@@ -7,36 +7,13 @@ import {
   signalGuestTicketCall,
 } from './guestApi';
 import { loadGuestSession } from './guestSession';
+import { startRingtoneLoop, unlockAudioPlayback, type RingtoneHandle } from './callAudio';
 import { TicketAudioCall } from './TicketAudioCall';
 import type { TicketCallState } from './ticketCallTypes';
 import { useTicketAudioCall } from './useTicketAudioCall';
 
-function playRingtone(ctx: AudioContext) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.value = 880;
-  gain.gain.value = 0.05;
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start();
-  osc.stop(ctx.currentTime + 0.18);
-  window.setTimeout(() => {
-    const osc2 = ctx.createOscillator();
-    const gain2 = ctx.createGain();
-    osc2.type = 'sine';
-    osc2.frequency.value = 660;
-    gain2.gain.value = 0.05;
-    osc2.connect(gain2);
-    gain2.connect(ctx.destination);
-    osc2.start();
-    osc2.stop(ctx.currentTime + 0.22);
-  }, 220);
-}
-
 /**
  * Global ring for ticket creator on public Support Desk pages (before tech team login).
- * Works on /, /open, /create, /help when guest OTP session is present.
  */
 export function IncomingGuestCallOverlay() {
   const { user } = useAuth();
@@ -44,8 +21,8 @@ export function IncomingGuestCallOverlay() {
   const [incoming, setIncoming] = useState<TicketCallState | null>(null);
   const [remoteCall, setRemoteCall] = useState<TicketCallState | null>(null);
   const [guestToken, setGuestToken] = useState<string | null>(null);
-  const ringCtxRef = useRef<AudioContext | null>(null);
-  const ringTimerRef = useRef<number | null>(null);
+  const [soundArmed, setSoundArmed] = useState(false);
+  const ringRef = useRef<RingtoneHandle | null>(null);
 
   const isPublicSupport =
     pathname === '/' ||
@@ -53,6 +30,25 @@ export function IncomingGuestCallOverlay() {
     pathname === '/create' ||
     pathname === '/help' ||
     pathname.startsWith('/support');
+
+  // Arm audio on first user gesture anywhere on public pages (needed for ring).
+  useEffect(() => {
+    if (user || !isPublicSupport) return;
+    const arm = () => {
+      void unlockAudioPlayback().then(() => setSoundArmed(true));
+      window.removeEventListener('pointerdown', arm);
+      window.removeEventListener('keydown', arm);
+      window.removeEventListener('touchstart', arm);
+    };
+    window.addEventListener('pointerdown', arm, { once: true });
+    window.addEventListener('keydown', arm, { once: true });
+    window.addEventListener('touchstart', arm, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', arm);
+      window.removeEventListener('keydown', arm);
+      window.removeEventListener('touchstart', arm);
+    };
+  }, [isPublicSupport, user]);
 
   useEffect(() => {
     if (user || !isPublicSupport) {
@@ -79,11 +75,13 @@ export function IncomingGuestCallOverlay() {
           if (prev && prev.ticketId === next.ticketId && prev.status === 'active') return prev;
           return next;
         });
+      } else if (!remoteCall || remoteCall.status === 'ringing') {
+        setRemoteCall(null);
       }
     } catch {
       /* ignore */
     }
-  }, [guestToken, isPublicSupport, user]);
+  }, [guestToken, isPublicSupport, remoteCall, user]);
 
   useEffect(() => {
     if (!guestToken || user || !isPublicSupport) return;
@@ -131,26 +129,24 @@ export function IncomingGuestCallOverlay() {
     },
   });
 
+  const isRinging =
+    (audioCall.ui === 'incoming' || incoming?.status === 'ringing') &&
+    audioCall.ui !== 'active' &&
+    audioCall.ui !== 'connecting';
+
   useEffect(() => {
-    const ringing = audioCall.ui === 'incoming' || incoming?.status === 'ringing';
-    if (!ringing) {
-      if (ringTimerRef.current) window.clearInterval(ringTimerRef.current);
-      ringTimerRef.current = null;
+    if (!isRinging) {
+      ringRef.current?.stop();
+      ringRef.current = null;
       return;
     }
-    try {
-      ringCtxRef.current = ringCtxRef.current || new AudioContext();
-      const ctx = ringCtxRef.current;
-      playRingtone(ctx);
-      ringTimerRef.current = window.setInterval(() => playRingtone(ctx), 1600);
-    } catch {
-      /* blocked until gesture */
-    }
+    ringRef.current?.stop();
+    ringRef.current = startRingtoneLoop();
     return () => {
-      if (ringTimerRef.current) window.clearInterval(ringTimerRef.current);
-      ringTimerRef.current = null;
+      ringRef.current?.stop();
+      ringRef.current = null;
     };
-  }, [audioCall.ui, incoming?.status]);
+  }, [isRinging, soundArmed]);
 
   if (user || !isPublicSupport || !guestToken) return null;
   if (!incoming && audioCall.ui === 'idle') return null;
@@ -183,6 +179,18 @@ export function IncomingGuestCallOverlay() {
           <p className="tk-incoming-ticket-title">
             {incoming?.title || remoteCall?.title || 'Incoming audio call'}
           </p>
+          {!soundArmed ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ marginTop: 8 }}
+              onClick={() => {
+                void unlockAudioPlayback().then(() => setSoundArmed(true));
+              }}
+            >
+              Enable ring sound
+            </button>
+          ) : null}
         </div>
         <TicketAudioCall
           ui={audioCall.ui === 'idle' && incoming ? 'incoming' : audioCall.ui}
@@ -193,8 +201,14 @@ export function IncomingGuestCallOverlay() {
           hideIdleButton
           remoteAudioRef={audioCall.remoteAudioRef}
           onCall={() => undefined}
-          onAccept={() => void audioCall.acceptCall()}
+          onAccept={() => {
+            ringRef.current?.stop();
+            ringRef.current = null;
+            void audioCall.acceptCall();
+          }}
           onReject={() => {
+            ringRef.current?.stop();
+            ringRef.current = null;
             void audioCall.rejectCall();
             setIncoming(null);
             setRemoteCall(null);

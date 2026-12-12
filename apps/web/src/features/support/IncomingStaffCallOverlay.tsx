@@ -1,35 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { startRingtoneLoop, unlockAudioPlayback, type RingtoneHandle } from './callAudio';
 import { TicketAudioCall } from './TicketAudioCall';
 import type { TicketCallState } from './ticketCallTypes';
 import { signalSupportTicketCall } from './staffSupportApi';
 import { useTicketAudioCall } from './useTicketAudioCall';
 
 type IncomingResponse = { calls: TicketCallState[] };
-
-function playRingtone(ctx: AudioContext) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.value = 880;
-  gain.gain.value = 0.04;
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start();
-  osc.stop(ctx.currentTime + 0.18);
-  window.setTimeout(() => {
-    const osc2 = ctx.createOscillator();
-    const gain2 = ctx.createGain();
-    osc2.type = 'sine';
-    osc2.frequency.value = 660;
-    gain2.gain.value = 0.04;
-    osc2.connect(gain2);
-    gain2.connect(ctx.destination);
-    osc2.start();
-    osc2.stop(ctx.currentTime + 0.22);
-  }, 220);
-}
 
 /**
  * Global ring for the assigned employee — works even if ticket drawer is closed.
@@ -39,8 +17,7 @@ export function IncomingStaffCallOverlay() {
   const canTickets = hasPermission('tickets.read');
   const [incoming, setIncoming] = useState<TicketCallState | null>(null);
   const [remoteCall, setRemoteCall] = useState<TicketCallState | null>(null);
-  const ringCtxRef = useRef<AudioContext | null>(null);
-  const ringTimerRef = useRef<number | null>(null);
+  const ringRef = useRef<RingtoneHandle | null>(null);
 
   const poll = useCallback(async () => {
     if (!user || !canTickets) return;
@@ -70,7 +47,6 @@ export function IncomingStaffCallOverlay() {
     return () => window.clearInterval(id);
   }, [canTickets, poll, user]);
 
-  // Keep polling call state on the active ticket while ringing/in-call from overlay.
   useEffect(() => {
     const ticketId = remoteCall?.ticketId || incoming?.ticketId;
     if (!ticketId) return;
@@ -110,27 +86,25 @@ export function IncomingStaffCallOverlay() {
     },
   });
 
-  // Ringtone while incoming
+  const isRinging =
+    (audioCall.ui === 'incoming' || incoming?.status === 'ringing') &&
+    audioCall.ui !== 'active' &&
+    audioCall.ui !== 'connecting';
+
   useEffect(() => {
-    const ringing = audioCall.ui === 'incoming' || incoming?.status === 'ringing';
-    if (!ringing) {
-      if (ringTimerRef.current) window.clearInterval(ringTimerRef.current);
-      ringTimerRef.current = null;
+    if (!isRinging) {
+      ringRef.current?.stop();
+      ringRef.current = null;
       return;
     }
-    try {
-      ringCtxRef.current = ringCtxRef.current || new AudioContext();
-      const ctx = ringCtxRef.current;
-      playRingtone(ctx);
-      ringTimerRef.current = window.setInterval(() => playRingtone(ctx), 1600);
-    } catch {
-      /* autoplay / AudioContext may be blocked until gesture */
-    }
+    void unlockAudioPlayback();
+    ringRef.current?.stop();
+    ringRef.current = startRingtoneLoop();
     return () => {
-      if (ringTimerRef.current) window.clearInterval(ringTimerRef.current);
-      ringTimerRef.current = null;
+      ringRef.current?.stop();
+      ringRef.current = null;
     };
-  }, [audioCall.ui, incoming?.status]);
+  }, [isRinging]);
 
   if (!user || !canTickets) return null;
   if (!incoming && audioCall.ui === 'idle') return null;
@@ -173,8 +147,14 @@ export function IncomingStaffCallOverlay() {
           hideIdleButton
           remoteAudioRef={audioCall.remoteAudioRef}
           onCall={() => undefined}
-          onAccept={() => void audioCall.acceptCall()}
+          onAccept={() => {
+            ringRef.current?.stop();
+            ringRef.current = null;
+            void audioCall.acceptCall();
+          }}
           onReject={() => {
+            ringRef.current?.stop();
+            ringRef.current = null;
             void audioCall.rejectCall();
             setIncoming(null);
             setRemoteCall(null);
