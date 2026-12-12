@@ -129,7 +129,11 @@ function endedView(s: CallSession) {
   };
 }
 
-/** Snapshot for a viewer (ICE is copied; clients dedupe). Also refreshes presence. */
+/**
+ * Snapshot for a viewer (ICE is copied; clients dedupe).
+ * Does NOT refresh presence — only heartbeat / ICE / incoming-list do,
+ * so a refresh without hangup can still expire the session.
+ */
 export function getTicketCall(
   ticketId: string,
   party: CallParty,
@@ -138,10 +142,6 @@ export function getTicketCall(
   const s = prune(ticketId);
   if (!s || s.status === 'idle') return idleView();
   if (s.status === 'ended') return endedView(s);
-
-  if (isCaller(s, party, userId) || isCallee(s, party, userId)) {
-    touchParty(s, party, userId);
-  }
 
   const caller = isCaller(s, party, userId);
   const callee = isCallee(s, party, userId);
@@ -193,8 +193,11 @@ export function inviteTicketCall(opts: {
   offer: SdpPayload;
 }) {
   const existing = prune(opts.ticketId);
+  // New invite always replaces a stuck/left-over session on this ticket
+  // (refresh / missed hangup used to block Call forever).
   if (existing && (existing.status === 'ringing' || existing.status === 'active')) {
-    throw new Error('A call is already in progress on this ticket');
+    markEnded(existing);
+    store.delete(opts.ticketId);
   }
   if (opts.callee === 'staff' && !opts.calleeUserId) {
     throw new Error('Assign an employee first, then call');
@@ -271,6 +274,7 @@ export function listIncomingStaffCalls(userId: string) {
     const s = prune(ticketId);
     if (!s || s.status !== 'ringing') continue;
     if (s.callee !== 'staff' || s.calleeUserId !== userId) continue;
+    touchParty(s, 'staff', userId);
     out.push(getTicketCall(ticketId, 'staff', userId));
   }
   return out;
@@ -284,6 +288,7 @@ export function listIncomingGuestCalls(email: string) {
     const s = prune(ticketId);
     if (!s || s.status !== 'ringing') continue;
     if (s.callee !== 'guest' || s.guestEmail !== key) continue;
+    touchParty(s, 'guest');
     out.push(getTicketCall(ticketId, 'guest'));
   }
   return out;

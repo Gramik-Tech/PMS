@@ -227,8 +227,20 @@ export function useTicketAudioCall({
     setError(null);
     setUi('calling');
     makingOfferRef.current = true;
+    appliedAnswerRef.current = false;
+    appliedOfferRef.current = false;
+    seenIceRef.current.clear();
+    pendingIceRef.current = [];
     try {
       await unlockAudioPlayback();
+      // Clear any stuck in-memory session before inviting (refresh leftovers).
+      try {
+        await signalRef.current({ action: 'hangup' });
+      } catch {
+        /* ignore */
+      }
+      cleanup();
+      makingOfferRef.current = true;
       stopRingback();
       ringbackRef.current = startRingtoneLoop();
       const pc = await ensurePcAsCaller();
@@ -307,7 +319,9 @@ export function useTicketAudioCall({
     } catch {
       /* ignore */
     }
+    hangupKeepaliveRef.current?.();
     cleanup();
+    setError(null);
     setUi('idle');
     setMuted(false);
   }, [cleanup]);

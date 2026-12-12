@@ -614,22 +614,35 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                 </div>
                 <div className="tk-drawer-head-actions">
                   {audioCall.ui === 'idle' || audioCall.ui === 'ended' ? (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm tk-header-call-btn"
-                      onClick={() => void audioCall.startCall()}
-                      title="Call ticket creator"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-                        <path
-                          d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2a1.2 1.2 0 0 1 1.2-.3c1.3.4 2.7.7 4.1.7a1.2 1.2 0 0 1 1.2 1.2V20a1.2 1.2 0 0 1-1.2 1.2C11.4 21.2 2.8 12.6 2.8 2.8A1.2 1.2 0 0 1 4 1.6h3.2A1.2 1.2 0 0 1 8.4 2.8c0 1.4.2 2.8.7 4.1a1.2 1.2 0 0 1-.3 1.2L6.6 10.8Z"
-                          stroke="currentColor"
-                          strokeWidth="1.7"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                      Call
-                    </button>
+                    <>
+                      {audioCall.error ||
+                      active.call?.status === 'ringing' ||
+                      active.call?.status === 'active' ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm tk-call-end"
+                          onClick={() => void audioCall.hangup()}
+                        >
+                          End call
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm tk-header-call-btn"
+                        onClick={() => void audioCall.startCall()}
+                        title="Call ticket creator"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+                          <path
+                            d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2a1.2 1.2 0 0 1 1.2-.3c1.3.4 2.7.7 4.1.7a1.2 1.2 0 0 1 1.2 1.2V20a1.2 1.2 0 0 1-1.2 1.2C11.4 21.2 2.8 12.6 2.8 2.8A1.2 1.2 0 0 1 4 1.6h3.2A1.2 1.2 0 0 1 8.4 2.8c0 1.4.2 2.8.7 4.1a1.2 1.2 0 0 1-.3 1.2L6.6 10.8Z"
+                            stroke="currentColor"
+                            strokeWidth="1.7"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        Call
+                      </button>
+                    </>
                   ) : (
                     <button
                       type="button"

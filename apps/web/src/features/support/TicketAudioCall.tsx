@@ -82,7 +82,14 @@ export function TicketAudioCall({
       ) : null}
 
       {ui === 'ended' ? <div className="tk-call-note">Call ended</div> : null}
-      {error ? <div className="tk-call-error">{error}</div> : null}
+      {error ? (
+        <div className="tk-call-error">
+          <span>{error}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onHangup}>
+            Clear call
+          </button>
+        </div>
+      ) : null}
 
       {!hideIdleButton && (ui === 'idle' || ui === 'ended') ? (
         <button type="button" className="tk-call-btn" onClick={onCall}>
