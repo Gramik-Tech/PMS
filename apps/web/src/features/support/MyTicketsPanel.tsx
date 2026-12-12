@@ -354,7 +354,7 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
       {active && (
         <div className="tk-drawer-overlay" onClick={() => setActive(null)}>
           <aside className="tk-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="tk-drawer-scroll">
+            <div className="tk-drawer-top">
               <div className="tk-drawer-head">
                 <div>
                   <div className="tk-mono text-[var(--accent)]">{active.ticketNumber}</div>
@@ -373,12 +373,12 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
                 </span>
                 {active.category && <span className="tk-badge">{active.category}</span>}
               </div>
-              <p className="tk-drawer-desc">{active.description}</p>
-              <p className="tk-muted text-xs">
-                Created {formatTicketDate(active.createdAt)} · Updated{' '}
-                {formatTicketDate(active.updatedAt)}
+              <p className="tk-drawer-desc" title={active.description}>
+                {active.description}
               </p>
+            </div>
 
+            <div className="tk-drawer-chat">
               <h4 className="tk-drawer-section">
                 Conversation ({active.comments?.length || 0})
               </h4>
@@ -400,34 +400,37 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
                 )}
                 <div ref={commentsEndRef} />
               </div>
+            </div>
+
+            <div className="tk-drawer-foot">
               <div className="tk-typing" aria-live="polite">
                 {peerTyping.length > 0
                   ? `${peerTyping.map((t) => t.name).join(', ')} is typing…`
                   : '\u00a0'}
               </div>
+              <form onSubmit={(e) => void sendReply(e)} className="tk-reply-form tk-reply-sticky">
+                <textarea
+                  className="input"
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                  placeholder="Add a reply…"
+                  rows={2}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      void sendReply();
+                    }
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-primary w-full"
+                  disabled={busy || reply.trim().length < 2}
+                >
+                  {busy ? 'Sending…' : 'Send reply'}
+                </button>
+              </form>
             </div>
-
-            <form onSubmit={(e) => void sendReply(e)} className="tk-reply-form tk-reply-sticky">
-              <textarea
-                className="input min-h-24 resize-y"
-                value={reply}
-                onChange={(e) => setReply(e.target.value)}
-                placeholder="Add a reply…"
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                    e.preventDefault();
-                    void sendReply();
-                  }
-                }}
-              />
-              <button
-                type="submit"
-                className="btn btn-primary w-full"
-                disabled={busy || reply.trim().length < 2}
-              >
-                {busy ? 'Sending…' : 'Send reply'}
-              </button>
-            </form>
           </aside>
         </div>
       )}

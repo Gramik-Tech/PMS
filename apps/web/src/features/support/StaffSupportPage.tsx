@@ -576,24 +576,25 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
       {active && (
         <div className="tk-drawer-overlay" onClick={() => setActive(null)}>
           <aside className="tk-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="tk-drawer-scroll">
+            <div className="tk-drawer-top">
               <div className="tk-drawer-head">
                 <div>
                   <div className="tk-mono text-[var(--accent)]">{active.ticketNumber}</div>
                   <h3>{active.title}</h3>
+                  <p className="text-xs text-[var(--text-muted)]" style={{ margin: '4px 0 0' }}>
+                    {active.email}
+                    {active.requesterName ? ` · ${active.requesterName}` : ''}
+                  </p>
                 </div>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActive(null)}>
                   Close
                 </button>
               </div>
-
-              <p className="text-sm text-[var(--text-muted)]">
-                {active.email}
-                {active.requesterName ? ` · ${active.requesterName}` : ''}
+              <p className="tk-drawer-desc" title={active.description}>
+                {active.description}
               </p>
-              <p className="tk-drawer-desc">{active.description}</p>
 
-              <div className="space-y-3 mt-4">
+              <div className="tk-drawer-controls">
                 {canRunTimer(active) && (
                   <div className="tk-timer-box">
                     <div>
@@ -609,15 +610,13 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                         {formatHms(liveElapsedSec(active, now))}
                       </div>
                       <div className="text-xs text-[var(--text-muted)]">
-                        {active.activeTimer?.isActive
-                          ? 'Running — employee locked busy on workforce board'
-                          : 'Stopped'}
+                        {active.activeTimer?.isActive ? 'Running' : 'Stopped'}
                       </div>
                     </div>
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        className="btn btn-primary"
+                        className="btn btn-primary btn-sm"
                         disabled={Boolean(active.activeTimer?.isActive) || timerBusy}
                         onClick={() => void startTimer(active.id)}
                       >
@@ -625,7 +624,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                       </button>
                       <button
                         type="button"
-                        className="btn btn-ghost"
+                        className="btn btn-ghost btn-sm"
                         disabled={!active.activeTimer?.isActive || timerBusy}
                         onClick={() => void stopTimer(active.id)}
                       >
@@ -635,45 +634,52 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                   </div>
                 )}
 
-                <label className="tk-field">
-                  <span>Status</span>
-                  <select
-                    className="input"
-                    value={active.status}
-                    onChange={(e) => void saveStatus(e.target.value)}
-                  >
-                    <option value="OPEN">Open</option>
-                    <option value="IN_PROGRESS">In Progress</option>
-                    <option value="WAITING_ON_GUEST">Waiting on guest</option>
-                    <option value="RESOLVED">Resolved</option>
-                    <option value="CLOSED">Closed</option>
-                  </select>
-                </label>
-
-                {canAssign && (
-                  <div className="tk-field-row">
-                    <label className="tk-field" style={{ flex: 1 }}>
-                      <span>Assign to employee</span>
-                      <select
-                        className="input"
-                        value={assignTo}
-                        onChange={(e) => setAssignTo(e.target.value)}
+                <div className={`tk-drawer-controls-row${canAssign ? ' is-assign' : ''}`}>
+                  <label className="tk-field">
+                    <span>Status</span>
+                    <select
+                      className="input"
+                      value={active.status}
+                      onChange={(e) => void saveStatus(e.target.value)}
+                    >
+                      <option value="OPEN">Open</option>
+                      <option value="IN_PROGRESS">In Progress</option>
+                      <option value="WAITING_ON_GUEST">Waiting</option>
+                      <option value="RESOLVED">Resolved</option>
+                      <option value="CLOSED">Closed</option>
+                    </select>
+                  </label>
+                  {canAssign && (
+                    <>
+                      <label className="tk-field">
+                        <span>Assign</span>
+                        <select
+                          className="input"
+                          value={assignTo}
+                          onChange={(e) => setAssignTo(e.target.value)}
+                        >
+                          <option value="">Unassigned</option>
+                          {assignees.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => void saveAssign()}
                       >
-                        <option value="">Unassigned</option>
-                        {assignees.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.fullName} ({a.email})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button type="button" className="btn btn-primary" onClick={() => void saveAssign()}>
-                      Save assign
-                    </button>
-                  </div>
-                )}
+                        Save
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
+            </div>
 
+            <div className="tk-drawer-chat">
               <h4 className="tk-drawer-section">
                 Conversation ({active.comments?.length || 0})
               </h4>
@@ -695,40 +701,40 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                 )}
                 <div ref={commentsEndRef} />
               </div>
+            </div>
+
+            <div className="tk-drawer-foot">
               <div className="tk-typing" aria-live="polite">
                 {peerTyping.length > 0
                   ? `${peerTyping.map((t) => t.name).join(', ')} is typing…`
                   : '\u00a0'}
               </div>
-            </div>
-
-            <form
-              onSubmit={(e) => void sendReply(e)}
-              className="tk-reply-form tk-reply-sticky"
-            >
-              <textarea
-                className="input min-h-24 resize-y"
-                value={reply}
-                onChange={(e) => setReply(e.target.value)}
-                placeholder="Reply as support team…"
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                    e.preventDefault();
-                    void sendReply();
-                  }
-                }}
-              />
-              <button
-                type="submit"
-                className="btn btn-primary w-full"
-                disabled={replyBusy || reply.trim().length < 2}
+              <form
+                onSubmit={(e) => void sendReply(e)}
+                className="tk-reply-form tk-reply-sticky"
               >
-                {replyBusy ? 'Sending…' : 'Send reply'}
-              </button>
-              <p className="tk-muted text-xs" style={{ margin: 0 }}>
-                Tip: Ctrl/Cmd + Enter to send
-              </p>
-            </form>
+                <textarea
+                  className="input"
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                  placeholder="Reply as support team…"
+                  rows={2}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      void sendReply();
+                    }
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-primary w-full"
+                  disabled={replyBusy || reply.trim().length < 2}
+                >
+                  {replyBusy ? 'Sending…' : 'Send reply'}
+                </button>
+              </form>
+            </div>
           </aside>
         </div>
       )}
