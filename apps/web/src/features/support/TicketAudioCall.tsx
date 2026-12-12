@@ -39,7 +39,7 @@ export function TicketAudioCall({
           </div>
           <div className="tk-call-actions">
             <button type="button" className="btn btn-primary btn-sm" onClick={onAccept}>
-              Accept
+              Pick up
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={onReject}>
               Decline

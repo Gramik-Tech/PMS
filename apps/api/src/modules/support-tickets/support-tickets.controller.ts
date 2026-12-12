@@ -31,6 +31,12 @@ export class SupportTicketsController {
     return this.supportTickets.stats(user);
   }
 
+  @Get('calls/incoming')
+  @RequirePermissions(PermissionKey.TICKETS_READ)
+  incomingCalls(@CurrentUser() user: AuthUser) {
+    return this.supportTickets.incomingCalls(user);
+  }
+
   @Get('tickets/assignees')
   @RequirePermissions(PermissionKey.TICKETS_ASSIGN)
   assignees(@CurrentUser() user: AuthUser) {

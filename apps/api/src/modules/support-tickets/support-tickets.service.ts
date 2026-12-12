@@ -21,6 +21,7 @@ import {
   endTicketCall,
   getTicketCall,
   inviteTicketCall,
+  listIncomingStaffCalls,
 } from '../../common/ticket-call.store';
 import {
   markTicketRead,
@@ -243,14 +244,26 @@ export class SupportTicketsService {
     return {
       ...this.serialize({ ...ticket, unreadCount: 0 }, user.employeeId),
       typing: getTicketTyping(id, 'staff'),
-      call: getTicketCall(id, 'staff'),
+      call: getTicketCall(id, 'staff', user.userId),
     };
+  }
+
+  /** Assigned person sees ringing calls here (even without ticket drawer open). */
+  async incomingCalls(user: AuthUser) {
+    return { calls: listIncomingStaffCalls(user.userId) };
   }
 
   async signalCall(user: AuthUser, id: string, dto: SupportTicketCallSignalDto) {
     const ticket = await this.prisma.guestTicket.findFirst({
       where: { id, ...this.scopeWhere(user) },
-      select: { id: true },
+      select: {
+        id: true,
+        ticketNumber: true,
+        title: true,
+        assignedToId: true,
+        email: true,
+        requesterName: true,
+      },
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
     const me = await this.prisma.user.findUnique({
@@ -265,7 +278,35 @@ export class SupportTicketsService {
           if (!dto.sdp?.type || !dto.sdp?.sdp) {
             throw new BadRequestException('Offer SDP required');
           }
-          inviteTicketCall(id, 'staff', name, dto.sdp);
+          // Call always rings the assigned person. If I'm the assignee, ring guest.
+          const iAmAssignee = ticket.assignedToId === user.userId;
+          if (!ticket.assignedToId) {
+            throw new BadRequestException('Assign an employee first, then start the call');
+          }
+          if (iAmAssignee) {
+            inviteTicketCall({
+              ticketId: id,
+              ticketNumber: ticket.ticketNumber,
+              title: ticket.title,
+              caller: 'staff',
+              callerUserId: user.userId,
+              callerName: name,
+              callee: 'guest',
+              offer: dto.sdp,
+            });
+          } else {
+            inviteTicketCall({
+              ticketId: id,
+              ticketNumber: ticket.ticketNumber,
+              title: ticket.title,
+              caller: 'staff',
+              callerUserId: user.userId,
+              callerName: name,
+              callee: 'staff',
+              calleeUserId: ticket.assignedToId,
+              offer: dto.sdp,
+            });
+          }
           break;
         }
         case SupportTicketCallAction.ACCEPT: {
@@ -277,7 +318,7 @@ export class SupportTicketsService {
         }
         case SupportTicketCallAction.ICE: {
           if (!dto.ice?.candidate) throw new BadRequestException('ICE candidate required');
-          addTicketCallIce(id, 'staff', dto.ice);
+          addTicketCallIce(id, 'staff', user.userId, dto.ice);
           break;
         }
         case SupportTicketCallAction.REJECT:
@@ -292,7 +333,7 @@ export class SupportTicketsService {
       throw new BadRequestException(err instanceof Error ? err.message : 'Call failed');
     }
 
-    return { success: true, call: getTicketCall(id, 'staff') };
+    return { success: true, call: getTicketCall(id, 'staff', user.userId) };
   }
 
   async setTyping(user: AuthUser, id: string, typing: boolean) {

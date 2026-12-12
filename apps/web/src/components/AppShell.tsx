@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { BrandLogo } from './BrandLogo';
+import { IncomingStaffCallOverlay } from '../features/support/IncomingStaffCallOverlay';
 import { ActiveWorkGuard } from './ActiveWorkGuard';
 import { HeaderWorkControl } from './HeaderWorkControl';
 import { NotificationBell } from './NotificationBell';
@@ -353,6 +354,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
         <CheckInPrompt />
         <ActiveWorkGuard />
+        <IncomingStaffCallOverlay />
       </div>
     </div>
   );

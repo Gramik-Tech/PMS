@@ -206,7 +206,7 @@ export function useTicketAudioCall({
       return;
     }
 
-    if (call.status === 'ringing' && call.caller && call.caller !== party) {
+    if (call.status === 'ringing' && call.role === 'callee') {
       if (ui === 'idle' || ui === 'ended') setUi('incoming');
     }
 
@@ -215,13 +215,14 @@ export function useTicketAudioCall({
       if (
         call.status === 'active' &&
         call.answer &&
-        makingOfferRef.current &&
+        (makingOfferRef.current || call.role === 'caller') &&
         !appliedAnswerRef.current
       ) {
         try {
           const peer = pcRef.current || (await ensurePc());
           await peer.setRemoteDescription(call.answer as RTCSessionDescriptionInit);
           appliedAnswerRef.current = true;
+          makingOfferRef.current = true;
           setUi('active');
         } catch (err) {
           setError(err instanceof Error ? err.message : 'Call connect failed');
@@ -240,7 +241,7 @@ export function useTicketAudioCall({
         }
       }
     })();
-  }, [cleanup, enabled, ensurePc, party, remoteCall, ticketId, ui]);
+  }, [cleanup, enabled, ensurePc, remoteCall, ticketId, ui]);
 
   useEffect(() => {
     if (!enabled) {

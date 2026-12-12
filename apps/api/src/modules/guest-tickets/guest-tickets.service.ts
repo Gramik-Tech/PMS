@@ -290,10 +290,14 @@ export class GuestTicketsService {
       guestReaderKey(guest.email),
       true, // staff replies are unread for guest
     );
-    return tickets.map((t) => ({
-      ...this.serializeTicket(t),
-      unreadCount: unread.get(t.id) || 0,
-    }));
+    return tickets.map((t) => {
+      const call = getTicketCall(t.id, 'guest');
+      return {
+        ...this.serializeTicket(t),
+        unreadCount: unread.get(t.id) || 0,
+        call: call.status === 'idle' ? undefined : call,
+      };
+    });
   }
 
   async stats(guestToken: string | undefined) {
@@ -344,7 +348,14 @@ export class GuestTicketsService {
     const guest = this.verifyGuestToken(guestToken);
     const ticket = await this.prisma.guestTicket.findFirst({
       where: { id, email: guest.email },
-      select: { id: true, requesterName: true, email: true },
+      select: {
+        id: true,
+        ticketNumber: true,
+        title: true,
+        requesterName: true,
+        email: true,
+        assignedToId: true,
+      },
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
     const name = ticket.requesterName || ticket.email.split('@')[0] || 'Guest';
@@ -355,7 +366,21 @@ export class GuestTicketsService {
           if (!dto.sdp?.type || !dto.sdp?.sdp) {
             throw new BadRequestException('Offer SDP required');
           }
-          inviteTicketCall(id, 'guest', name, dto.sdp);
+          if (!ticket.assignedToId) {
+            throw new BadRequestException(
+              'Ticket is not assigned yet. Wait for support assignment, then call.',
+            );
+          }
+          inviteTicketCall({
+            ticketId: id,
+            ticketNumber: ticket.ticketNumber,
+            title: ticket.title,
+            caller: 'guest',
+            callerName: name,
+            callee: 'staff',
+            calleeUserId: ticket.assignedToId,
+            offer: dto.sdp,
+          });
           break;
         }
         case TicketCallAction.ACCEPT: {
@@ -367,7 +392,7 @@ export class GuestTicketsService {
         }
         case TicketCallAction.ICE: {
           if (!dto.ice?.candidate) throw new BadRequestException('ICE candidate required');
-          addTicketCallIce(id, 'guest', dto.ice);
+          addTicketCallIce(id, 'guest', null, dto.ice);
           break;
         }
         case TicketCallAction.REJECT:

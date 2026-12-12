@@ -195,8 +195,39 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
 
   const peerTyping = (active?.typing || []).filter((t) => t.party === 'staff');
 
+  const guestIncoming = useMemo(() => {
+    return (
+      tickets.find(
+        (t) => t.call?.status === 'ringing' && t.call?.role === 'callee',
+      ) || null
+    );
+  }, [tickets]);
+
+  useEffect(() => {
+    if (!guestIncoming || active?.id === guestIncoming.id) return;
+    void openTicket(guestIncoming.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guestIncoming?.id]);
+
   return (
     <div className="tk-panel">
+      {guestIncoming ? (
+        <div className="tk-call-banner is-incoming" style={{ marginBottom: 12 }}>
+          <div>
+            <strong>Incoming audio call</strong>
+            <div className="tk-call-sub">
+              {guestIncoming.call?.callerName || 'Support'} · {guestIncoming.ticketNumber}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => void openTicket(guestIncoming.id)}
+          >
+            Pick up
+          </button>
+        </div>
+      ) : null}
       <div className="tk-stats">
         <Stat
           label="Total Tickets"
