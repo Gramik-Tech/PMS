@@ -29,6 +29,7 @@ import {
   sessionOverlapInterval,
   startOfIstDay,
 } from '../kpis/kpi-dashboard.util';
+import { FreeFromTaskService } from '../notifications/free-from-task.service';
 
 function formatHms(totalSec: number) {
   const sec = Math.max(0, Math.floor(totalSec));
@@ -59,7 +60,10 @@ type PlanningItem = {
 
 @Injectable()
 export class TasksService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private freeFromTask: FreeFromTaskService,
+  ) {}
 
   private taskInclude = {
     project: true,
@@ -847,6 +851,8 @@ export class TasksService {
       },
     });
 
+    await this.freeFromTask.clearFree(user.employeeId);
+
     const task = await this.prisma.itTask.findUnique({ where: { id } });
     if (task && task.status !== TaskStatus.IN_PROGRESS) {
       await this.changeStatus(id, { status: TaskStatus.IN_PROGRESS }, user);
@@ -880,6 +886,8 @@ export class TasksService {
       where: { id },
       data: { actualHours: Number(((total._sum.durationSec || 0) / 3600).toFixed(2)) },
     });
+
+    await this.freeFromTask.markFree(user.employeeId);
 
     return updated;
   }

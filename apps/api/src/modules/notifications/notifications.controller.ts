@@ -11,6 +11,16 @@ export class NotificationsController {
     return this.notifications.list(user.userId);
   }
 
+  @Get('unread-count')
+  unreadCount(@CurrentUser() user: AuthUser) {
+    return this.notifications.unreadCount(user.userId).then((count) => ({ count }));
+  }
+
+  @Post('read-all')
+  markAllRead(@CurrentUser() user: AuthUser) {
+    return this.notifications.markAllRead(user.userId);
+  }
+
   @Post(':id/read')
   markRead(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.notifications.markRead(user.userId, id);

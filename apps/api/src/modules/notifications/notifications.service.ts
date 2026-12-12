@@ -13,9 +13,23 @@ export class NotificationsService {
     });
   }
 
+  unreadCount(userId: string) {
+    return this.prisma.notification.count({
+      where: { userId, isRead: false },
+    });
+  }
+
   async markRead(userId: string, id: string) {
     await this.prisma.notification.updateMany({
       where: { id, userId },
+      data: { isRead: true },
+    });
+    return { success: true };
+  }
+
+  async markAllRead(userId: string) {
+    await this.prisma.notification.updateMany({
+      where: { userId, isRead: false },
       data: { isRead: true },
     });
     return { success: true };

@@ -13,6 +13,7 @@ import {
   AddSupportTicketCommentDto,
   UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
+import { FreeFromTaskService } from '../notifications/free-from-task.service';
 
 const ELEVATED_ROLES = [
   'SUPER_ADMIN',
@@ -24,7 +25,10 @@ const ELEVATED_ROLES = [
 
 @Injectable()
 export class SupportTicketsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private freeFromTask: FreeFromTaskService,
+  ) {}
 
   private canSeeAll(user: AuthUser) {
     // Assignees + Project Managers (tickets.read, view-only) can list the full desk.
@@ -366,6 +370,8 @@ export class SupportTicketsService {
       },
     });
 
+    await this.freeFromTask.clearFree(user.employeeId);
+
     if (ticket.status === GuestTicketStatus.OPEN) {
       await this.prisma.guestTicket.update({
         where: { id },
@@ -409,6 +415,8 @@ export class SupportTicketsService {
       where: { id },
       data: { actualHours: Number(((total._sum.durationSec || 0) / 3600).toFixed(2)) },
     });
+
+    await this.freeFromTask.markFree(user.employeeId);
 
     return this.get(user, id);
   }

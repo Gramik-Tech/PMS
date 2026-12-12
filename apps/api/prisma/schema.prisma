@@ -66,6 +66,7 @@ enum NotificationType {
   TASK_OVERDUE
   SYSTEM
   MONITORING
+  FREE_FROM_TASK
 }
 
 enum GuestTicketStatus {
@@ -269,11 +270,26 @@ model EmployeeProfile {
   kpiAssignments   KpiAssignment[]
   checkIns         WorkCheckIn[]
   dayLeaves        EmployeeDayLeave[]
+  freeFromTaskWatch EmployeeFreeFromTaskWatch?
 
   @@index([departmentId])
   @@index([status])
   @@index([location])
   @@index([deletedAt])
+}
+
+/// Tracks employees who stopped their timer so we can notify every 5 minutes while free.
+model EmployeeFreeFromTaskWatch {
+  employeeId     String   @id
+  freeSince      DateTime
+  lastNotifiedAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([freeSince])
+  @@index([lastNotifiedAt])
 }
 
 /// Planning-only day leave (not HR/payroll attendance).

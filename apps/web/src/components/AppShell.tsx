@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { BrandLogo } from './BrandLogo';
 import { ActiveWorkGuard } from './ActiveWorkGuard';
+import { NotificationBell } from './NotificationBell';
 import { CheckInPrompt } from '../features/kpis/CheckInPrompt';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
@@ -330,6 +331,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell />
             <button
               className="header-icon-btn"
               onClick={toggle}

@@ -1,0 +1,150 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { NotificationType, SystemRole } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+
+const FIVE_MIN_MS = 5 * 60 * 1000;
+const TICK_MS = 60_000;
+
+@Injectable()
+export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(FreeFromTaskService.name);
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+
+  constructor(private prisma: PrismaService) {}
+
+  onModuleInit() {
+    this.timer = setInterval(() => {
+      void this.processDue();
+    }, TICK_MS);
+    // First pass shortly after boot so deploys don't wait a full minute.
+    setTimeout(() => void this.processDue(), 8_000);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  async markFree(employeeId: string) {
+    const now = new Date();
+    await this.prisma.employeeFreeFromTaskWatch.upsert({
+      where: { employeeId },
+      create: { employeeId, freeSince: now, lastNotifiedAt: null },
+      update: { freeSince: now, lastNotifiedAt: null },
+    });
+  }
+
+  async clearFree(employeeId: string) {
+    await this.prisma.employeeFreeFromTaskWatch.deleteMany({
+      where: { employeeId },
+    });
+  }
+
+  async processDue() {
+    if (this.running) return;
+    this.running = true;
+    try {
+      const now = Date.now();
+      const watches = await this.prisma.employeeFreeFromTaskWatch.findMany({
+        include: {
+          employee: {
+            select: {
+              id: true,
+              userId: true,
+              status: true,
+              deletedAt: true,
+              user: { select: { id: true, fullName: true, isActive: true, deletedAt: true } },
+            },
+          },
+        },
+      });
+
+      for (const watch of watches) {
+        const emp = watch.employee;
+        if (
+          !emp ||
+          emp.deletedAt ||
+          emp.status !== 'ACTIVE' ||
+          !emp.user?.isActive ||
+          emp.user.deletedAt
+        ) {
+          await this.clearFree(watch.employeeId);
+          continue;
+        }
+
+        const [activeTask, activeTicket] = await Promise.all([
+          this.prisma.itTaskWorkSession.findFirst({
+            where: { employeeId: watch.employeeId, isActive: true },
+            select: { id: true },
+          }),
+          this.prisma.guestTicketWorkSession.findFirst({
+            where: { employeeId: watch.employeeId, isActive: true },
+            select: { id: true },
+          }),
+        ]);
+
+        if (activeTask || activeTicket) {
+          await this.clearFree(watch.employeeId);
+          continue;
+        }
+
+        const sinceMs = watch.freeSince.getTime();
+        const lastMs = watch.lastNotifiedAt?.getTime() ?? null;
+        const due =
+          lastMs == null
+            ? now - sinceMs >= FIVE_MIN_MS
+            : now - lastMs >= FIVE_MIN_MS;
+        if (!due) continue;
+
+        await this.notifyFree(emp.userId, emp.user.fullName, watch.employeeId);
+        await this.prisma.employeeFreeFromTaskWatch.update({
+          where: { employeeId: watch.employeeId },
+          data: { lastNotifiedAt: new Date() },
+        });
+      }
+    } catch (err) {
+      this.logger.error(
+        `Free-from-task notify failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async notifyFree(employeeUserId: string, fullName: string, employeeId: string) {
+    const title = `${fullName} free from task`;
+    const managers = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        deletedAt: null,
+        roles: {
+          some: {
+            role: {
+              key: {
+                in: [
+                  SystemRole.ADMIN,
+                  SystemRole.SUPER_ADMIN,
+                  SystemRole.PROJECT_MANAGER,
+                ],
+              },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    const userIds = new Set<string>([employeeUserId, ...managers.map((u) => u.id)]);
+    const rows = [...userIds].map((userId) => ({
+      userId,
+      type: NotificationType.FREE_FROM_TASK,
+      title,
+      body: `${fullName} has no active timer and is free from task.`,
+      meta: { employeeId, employeeUserId, fullName },
+    }));
+
+    if (rows.length === 0) return;
+    await this.prisma.notification.createMany({ data: rows });
+  }
+}
