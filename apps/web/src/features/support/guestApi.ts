@@ -30,6 +30,8 @@ export type GuestTicket = {
   updatedAt: string;
   resolvedAt: string | null;
   commentCount?: number;
+  /** Peer messages not yet opened (WhatsApp-style). */
+  unreadCount?: number;
   typing?: TicketTypingPeer[];
   comments?: Array<{
     id: string;

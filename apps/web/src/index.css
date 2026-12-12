@@ -2455,6 +2455,35 @@ textarea {
   padding: 2px 2px 0;
 }
 
+.tk-unread-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #25d366;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.tk-unread-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tk-row-unread td {
+  font-weight: 650;
+}
+
+.tk-row-unread .tk-subject {
+  font-weight: 750;
+}
+
 .tk-reply-form {
   margin-top: 14px;
   display: grid;

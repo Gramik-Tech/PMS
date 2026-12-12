@@ -16,6 +16,11 @@ import {
   RequestGuestOtpDto,
   VerifyGuestOtpDto,
 } from './dto/guest-ticket.dto';
+import {
+  guestReaderKey,
+  markTicketRead,
+  unreadCountsForTickets,
+} from '../../common/ticket-read.util';
 import { getTicketTyping, setTicketTyping } from '../../common/ticket-typing.store';
 
 type GuestTokenPayload = {
@@ -270,7 +275,16 @@ export class GuestTicketsService {
         _count: { select: { comments: true } },
       },
     });
-    return tickets.map((t) => this.serializeTicket(t));
+    const unread = await unreadCountsForTickets(
+      this.prisma,
+      tickets.map((t) => t.id),
+      guestReaderKey(guest.email),
+      true, // staff replies are unread for guest
+    );
+    return tickets.map((t) => ({
+      ...this.serializeTicket(t),
+      unreadCount: unread.get(t.id) || 0,
+    }));
   }
 
   async stats(guestToken: string | undefined) {
@@ -303,9 +317,11 @@ export class GuestTicketsService {
       },
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
+    await markTicketRead(this.prisma, id, guestReaderKey(guest.email));
     const serialized = this.serializeTicket(ticket);
     return {
       ...serialized,
+      unreadCount: 0,
       typing: getTicketTyping(id, 'guest'),
     };
   }
@@ -376,6 +392,7 @@ export class GuestTicketsService {
       updatedAt: ticket.updatedAt,
       resolvedAt: ticket.resolvedAt,
       commentCount: ticket._count?.comments ?? ticket.comments?.length ?? 0,
+      unreadCount: ticket.unreadCount ?? 0,
       comments: ticket.comments?.map((c: any) => ({
         id: c.id,
         body: c.body,

@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EmptyState,
   PageHeader,
@@ -74,11 +74,14 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
   const [replyBusy, setReplyBusy] = useState(false);
   const [timerBusy, setTimerBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const commentsEndRef = useRef<HTMLDivElement | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = active?.id || null;
 
   const title = mode === 'assigned' ? 'My Assigned Tickets' : 'All Tickets';
 
-  async function refresh() {
-    setBusy(true);
+  async function refresh(opts?: { quiet?: boolean }) {
+    if (!opts?.quiet) setBusy(true);
     try {
       const params: Record<string, string | undefined> = {
         status: status || undefined,
@@ -91,12 +94,17 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
         fetchSupportTickets(params),
         fetchSupportStats(),
       ]);
-      setTickets(list);
+      const openId = activeIdRef.current;
+      setTickets(
+        list.map((t) => (openId === t.id ? { ...t, unreadCount: 0 } : t)),
+      );
       setStats(st);
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to load tickets');
+      if (!opts?.quiet) {
+        push(err instanceof Error ? err.message : 'Failed to load tickets');
+      }
     } finally {
-      setBusy(false);
+      if (!opts?.quiet) setBusy(false);
     }
   }
 
@@ -104,6 +112,15 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, status, priority, category]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void refresh({ quiet: true });
+    }, 4000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, status, priority, category, q, active?.id]);
 
   useEffect(() => {
     if (!canAssign) return;
@@ -146,6 +163,9 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
       setActive(ticket);
       setAssignTo(ticket.assignedToId || '');
       setReply('');
+      setTickets((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, unreadCount: 0 } : t)),
+      );
     } catch (err) {
       push(err instanceof Error ? err.message : 'Could not open ticket');
     }
@@ -158,7 +178,14 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
       if (!prev || prev.id !== ticket.id) return prev;
       return ticket;
     });
+    setTickets((prev) =>
+      prev.map((t) => (t.id === ticket.id ? { ...t, unreadCount: 0 } : t)),
+    );
   }, [active?.id]);
+
+  useEffect(() => {
+    commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [active?.id, active?.comments?.length]);
 
   const publishTyping = useCallback(
     async (typing: boolean) => {
@@ -445,9 +472,11 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                 tickets.map((t) => {
                   const running = Boolean(t.activeTimer?.isActive);
                   const elapsed = liveElapsedSec(t, now);
+                  const unread = t.unreadCount || 0;
                   return (
                     <tr
                       key={t.id}
+                      className={unread > 0 ? 'tk-row-unread' : undefined}
                       style={
                         running
                           ? {
@@ -457,7 +486,16 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                           : undefined
                       }
                     >
-                      <td className="tk-mono">{t.ticketNumber}</td>
+                      <td className="tk-mono">
+                        <span className="tk-unread-inline">
+                          {t.ticketNumber}
+                          {unread > 0 ? (
+                            <span className="tk-unread-badge" title={`${unread} new`}>
+                              {unread > 99 ? '99+' : unread}
+                            </span>
+                          ) : null}
+                        </span>
+                      </td>
                       <td className="tk-subject">{t.title}</td>
                       <td>{t.email}</td>
                       <td>{t.category || '—'}</td>
@@ -494,7 +532,14 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                             className="tk-btn-outline"
                             onClick={() => void openTicket(t.id)}
                           >
-                            Open
+                            <span className="tk-unread-inline">
+                              Open
+                              {unread > 0 ? (
+                                <span className="tk-unread-badge">
+                                  {unread > 99 ? '99+' : unread}
+                                </span>
+                              ) : null}
+                            </span>
                           </button>
                           {canRunTimer(t) && (
                             <>
@@ -648,6 +693,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                     </div>
                   ))
                 )}
+                <div ref={commentsEndRef} />
               </div>
               <div className="tk-typing" aria-live="polite">
                 {peerTyping.length > 0

@@ -704,6 +704,7 @@ model GuestTicket {
 
   comments     GuestTicketComment[]
   workSessions GuestTicketWorkSession[]
+  readCursors  GuestTicketReadCursor[]
   assignedTo   User?                @relation("GuestTicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
 
   @@index([email, createdAt])
@@ -711,6 +712,20 @@ model GuestTicket {
   @@index([resolvedAt])
   @@index([assignedToId, status])
   @@index([category])
+}
+
+/** Per-reader last-seen cursor for WhatsApp-style unread chat counts. */
+model GuestTicketReadCursor {
+  id         String   @id @default(cuid())
+  ticketId   String
+  readerKey  String
+  lastReadAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  ticket GuestTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@unique([ticketId, readerKey])
+  @@index([readerKey])
 }
 
 model GuestTicketWorkSession {

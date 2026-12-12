@@ -13,6 +13,11 @@ import {
   UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
 import { FreeFromTaskService } from '../notifications/free-from-task.service';
+import {
+  markTicketRead,
+  staffReaderKey,
+  unreadCountsForTickets,
+} from '../../common/ticket-read.util';
 import { getTicketTyping, setTicketTyping } from '../../common/ticket-typing.store';
 
 const ELEVATED_ROLES = [
@@ -98,6 +103,7 @@ export class SupportTicketsService {
       updatedAt: ticket.updatedAt,
       resolvedAt: ticket.resolvedAt,
       commentCount: ticket._count?.comments ?? ticket.comments?.length ?? 0,
+      unreadCount: ticket.unreadCount ?? 0,
       workSessions: sessions.map((s: any) => ({
         id: s.id,
         employeeId: s.employeeId,
@@ -207,7 +213,15 @@ export class SupportTicketsService {
       orderBy: { updatedAt: 'desc' },
       include: this.ticketInclude,
     });
-    return tickets.map((t) => this.serialize(t, user.employeeId));
+    const unread = await unreadCountsForTickets(
+      this.prisma,
+      tickets.map((t) => t.id),
+      staffReaderKey(user.userId),
+      false, // guest messages are unread for staff
+    );
+    return tickets.map((t) =>
+      this.serialize({ ...t, unreadCount: unread.get(t.id) || 0 }, user.employeeId),
+    );
   }
 
   async get(user: AuthUser, id: string) {
@@ -216,8 +230,9 @@ export class SupportTicketsService {
       include: this.ticketInclude,
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
+    await markTicketRead(this.prisma, id, staffReaderKey(user.userId));
     return {
-      ...this.serialize(ticket, user.employeeId),
+      ...this.serialize({ ...ticket, unreadCount: 0 }, user.employeeId),
       typing: getTicketTyping(id, 'staff'),
     };
   }

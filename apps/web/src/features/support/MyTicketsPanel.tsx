@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   addGuestTicketComment,
@@ -41,22 +41,32 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
   const [active, setActive] = useState<GuestTicket | null>(null);
   const [reply, setReply] = useState('');
 
-  async function refresh() {
-    setBusy(true);
-    setError(null);
+  const commentsEndRef = useRef<HTMLDivElement | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = active?.id || null;
+
+  async function refresh(opts?: { quiet?: boolean }) {
+    if (!opts?.quiet) {
+      setBusy(true);
+      setError(null);
+    }
     try {
       const [list, st] = await Promise.all([
         listGuestTickets(guestToken),
         guestTicketStats(guestToken),
       ]);
-      setTickets(list);
+      const openId = activeIdRef.current;
+      setTickets(
+        list.map((t) => (openId === t.id ? { ...t, unreadCount: 0 } : t)),
+      );
       setStats(st);
     } catch (err) {
+      if (opts?.quiet) return;
       const msg = err instanceof Error ? err.message : 'Failed to load tickets';
       setError(msg);
       if (/guest session|unauthorized|401/i.test(msg)) onSessionExpired();
     } finally {
-      setBusy(false);
+      if (!opts?.quiet) setBusy(false);
     }
   }
 
@@ -64,6 +74,15 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guestToken]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void refresh({ quiet: true });
+    }, 4000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guestToken, active?.id]);
 
   const filtered = useMemo(() => {
     return tickets.filter((t) => {
@@ -83,6 +102,9 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
       const ticket = await getGuestTicket(guestToken, id);
       setActive(ticket);
       setReply('');
+      setTickets((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, unreadCount: 0 } : t)),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open ticket');
     } finally {
@@ -97,7 +119,14 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
       if (!prev || prev.id !== ticket.id) return prev;
       return ticket;
     });
+    setTickets((prev) =>
+      prev.map((t) => (t.id === ticket.id ? { ...t, unreadCount: 0 } : t)),
+    );
   }, [active?.id, guestToken]);
+
+  useEffect(() => {
+    commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [active?.id, active?.comments?.length]);
 
   const publishTyping = useCallback(
     async (typing: boolean) => {
@@ -262,9 +291,20 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
                   </td>
                 </tr>
               ) : (
-                filtered.map((t) => (
-                  <tr key={t.id}>
-                    <td className="tk-mono">{t.ticketNumber}</td>
+                filtered.map((t) => {
+                  const unread = t.unreadCount || 0;
+                  return (
+                  <tr key={t.id} className={unread > 0 ? 'tk-row-unread' : undefined}>
+                    <td className="tk-mono">
+                      <span className="tk-unread-inline">
+                        {t.ticketNumber}
+                        {unread > 0 ? (
+                          <span className="tk-unread-badge" title={`${unread} new`}>
+                            {unread > 99 ? '99+' : unread}
+                          </span>
+                        ) : null}
+                      </span>
+                    </td>
                     <td className="tk-subject">{t.title}</td>
                     <td>{t.category || '—'}</td>
                     <td>
@@ -293,12 +333,18 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
                           className="tk-btn-soft"
                           onClick={() => void openTicket(t.id)}
                         >
-                          View Replies ({t.commentCount ?? 0})
+                          <span className="tk-unread-inline">
+                            View Replies ({t.commentCount ?? 0})
+                            {unread > 0 ? (
+                              <span className="tk-unread-badge">{unread > 99 ? '99+' : unread}</span>
+                            ) : null}
+                          </span>
                         </button>
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -352,6 +398,7 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
                     </div>
                   ))
                 )}
+                <div ref={commentsEndRef} />
               </div>
               <div className="tk-typing" aria-live="polite">
                 {peerTyping.length > 0
