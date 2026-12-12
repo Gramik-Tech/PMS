@@ -23,6 +23,7 @@ type WorkSession = {
 type Task = {
   id: string;
   title: string;
+  description?: string | null;
   status: TaskStatus;
   priority: string;
   startDate?: string | null;
@@ -32,9 +33,19 @@ type Task = {
   actualHours?: number;
   completionPercentage: number;
   assignments: { employee: { user: { fullName: string } } }[];
-  project?: { name: string } | null;
+  project?: { id?: string; name: string } | null;
   workSessions?: WorkSession[];
 };
+
+function toDateInput(iso?: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 type Project = { id: string; name: string };
 
@@ -154,6 +165,17 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     startDate: '',
     dueDate: '',
   });
+  const [editing, setEditing] = useState<Task | null>(null);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    description: '',
+    priority: 'MEDIUM',
+    projectId: '',
+    startDate: '',
+    dueDate: '',
+    status: 'ASSIGNED' as TaskStatus,
+  });
+  const [editBusy, setEditBusy] = useState(false);
 
   const [planDate, setPlanDate] = useState(todayIst);
   const [planEmployeeId, setPlanEmployeeId] = useState('');
@@ -288,6 +310,57 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
       else await loadWorkflow();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Failed');
+    }
+  }
+
+  function openEdit(task: Task) {
+    setEditing(task);
+    setEditForm({
+      title: task.title,
+      description: task.description || '',
+      priority: task.priority || 'MEDIUM',
+      projectId: task.project?.id || '',
+      startDate: toDateInput(task.startDate),
+      dueDate: toDateInput(task.dueDate),
+      status: task.status,
+    });
+  }
+
+  async function saveEdit(e?: FormEvent) {
+    e?.preventDefault();
+    if (!editing) return;
+    const title = editForm.title.trim();
+    if (title.length < 2) {
+      push('Title must be at least 2 characters');
+      return;
+    }
+    setEditBusy(true);
+    try {
+      await api(`/it/tasks/${editing.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          title,
+          description: editForm.description.trim() || undefined,
+          priority: editForm.priority,
+          projectId: editForm.projectId || '',
+          startDate: editForm.startDate || '',
+          dueDate: editForm.dueDate || '',
+        }),
+      });
+      if (editForm.status !== editing.status) {
+        await api(`/it/tasks/${editing.id}/status`, {
+          method: 'POST',
+          body: JSON.stringify({ status: editForm.status }),
+        });
+      }
+      push('Task updated');
+      setEditing(null);
+      if (view === 'planning') await loadPlanning();
+      else await loadWorkflow();
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Update failed');
+    } finally {
+      setEditBusy(false);
     }
   }
 
@@ -760,6 +833,12 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                           </td>
                           <td className="space-x-2">
                             <button
+                              className="btn btn-ghost"
+                              onClick={() => openEdit(t)}
+                            >
+                              Edit
+                            </button>
+                            <button
                               className="btn btn-primary"
                               onClick={() => startTimer(t.id)}
                               disabled={Boolean(running) || isDone}
@@ -821,6 +900,12 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                           <div className="mt-2 flex flex-wrap gap-1">
                             <button
                               className="btn btn-ghost btn-sm"
+                              onClick={() => openEdit(t)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="btn btn-ghost btn-sm"
                               onClick={() => startTimer(t.id)}
                               disabled={Boolean(running)}
                             >
@@ -851,6 +936,129 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
             </div>
           )}
         </>
+      ) : null}
+
+      {editing ? (
+        <div className="tk-drawer-overlay" onClick={() => setEditing(null)}>
+          <aside className="tk-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="tk-drawer-scroll">
+              <div className="tk-drawer-head">
+                <div>
+                  <div className="text-xs text-[var(--text-muted)] uppercase tracking-wide">
+                    Edit task
+                  </div>
+                  <h3>{editing.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setEditing(null)}
+                >
+                  Close
+                </button>
+              </div>
+
+              <form onSubmit={(e) => void saveEdit(e)} className="space-y-3 mt-4">
+                <label className="tk-field">
+                  <span>Title</span>
+                  <input
+                    className="input"
+                    value={editForm.title}
+                    onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                    required
+                    minLength={2}
+                  />
+                </label>
+                <label className="tk-field">
+                  <span>Description</span>
+                  <textarea
+                    className="input min-h-24 resize-y"
+                    value={editForm.description}
+                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                    placeholder="Optional details…"
+                  />
+                </label>
+                <label className="tk-field">
+                  <span>Priority</span>
+                  <select
+                    className="input"
+                    value={editForm.priority}
+                    onChange={(e) => setEditForm({ ...editForm, priority: e.target.value })}
+                  >
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                    <option value="CRITICAL">Critical</option>
+                  </select>
+                </label>
+                <label className="tk-field">
+                  <span>Status</span>
+                  <select
+                    className="input"
+                    value={editForm.status}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, status: e.target.value as TaskStatus })
+                    }
+                  >
+                    {columns.map((s) => (
+                      <option key={s} value={s}>
+                        {s.replaceAll('_', ' ')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="tk-field">
+                  <span>Project</span>
+                  <select
+                    className="input"
+                    value={editForm.projectId}
+                    onChange={(e) => setEditForm({ ...editForm, projectId: e.target.value })}
+                  >
+                    <option value="">No project</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="tk-field-row">
+                  <label className="tk-field" style={{ flex: 1 }}>
+                    <span>Start date</span>
+                    <input
+                      type="date"
+                      className="input"
+                      value={editForm.startDate}
+                      onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
+                    />
+                  </label>
+                  <label className="tk-field" style={{ flex: 1 }}>
+                    <span>Due date</span>
+                    <input
+                      type="date"
+                      className="input"
+                      value={editForm.dueDate}
+                      onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button type="submit" className="btn btn-primary" disabled={editBusy}>
+                    {editBusy ? 'Saving…' : 'Save changes'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={editBusy}
+                    onClick={() => setEditing(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          </aside>
+        </div>
       ) : null}
     </div>
   );

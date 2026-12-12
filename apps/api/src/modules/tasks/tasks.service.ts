@@ -604,12 +604,18 @@ export class TasksService {
       data: {
         title: dto.title,
         description: dto.description,
-        projectId: dto.projectId,
+        ...(dto.projectId !== undefined
+          ? { projectId: dto.projectId || null }
+          : {}),
         category: dto.category,
         departmentId: dto.departmentId,
         priority: dto.priority,
-        startDate: dto.startDate ? new Date(dto.startDate) : undefined,
-        dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
+        ...(dto.startDate !== undefined
+          ? { startDate: dto.startDate ? new Date(dto.startDate) : null }
+          : {}),
+        ...(dto.dueDate !== undefined
+          ? { dueDate: dto.dueDate ? new Date(dto.dueDate) : null }
+          : {}),
         estimatedHours: dto.estimatedHours,
         completionPercentage: dto.completionPercentage,
       },

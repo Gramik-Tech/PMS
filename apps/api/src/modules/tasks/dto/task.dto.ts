@@ -78,12 +78,14 @@ export class UpdateTaskDto {
   @IsEnum(TaskPriority)
   priority?: TaskPriority;
 
+  /** Pass empty string to clear. */
   @IsOptional()
-  @IsDateString()
+  @IsString()
   startDate?: string;
 
+  /** Pass empty string to clear. */
   @IsOptional()
-  @IsDateString()
+  @IsString()
   dueDate?: string;
 
   @IsOptional()
