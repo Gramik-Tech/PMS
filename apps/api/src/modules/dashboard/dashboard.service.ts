@@ -2,13 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { PresenceStatus, SystemRole, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
-/** Hide only Super Admin from workforce boards; Admin users like team leads still show. */
+/** Hide Super Admin + Project Manager from workforce boards; team leads still show. */
 const WORKFORCE_EMPLOYEE_WHERE = {
   deletedAt: null as null,
   user: {
     roles: {
       none: {
-        role: { key: SystemRole.SUPER_ADMIN },
+        role: {
+          key: { in: [SystemRole.SUPER_ADMIN, SystemRole.PROJECT_MANAGER] },
+        },
       },
     },
   },

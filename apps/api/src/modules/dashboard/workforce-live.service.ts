@@ -20,7 +20,14 @@ const WORKFORCE_WHERE = {
   status: { in: [EmployeeStatus.ACTIVE, EmployeeStatus.ON_LEAVE] },
   user: {
     isActive: true,
-    roles: { none: { role: { key: SystemRole.SUPER_ADMIN } } },
+    // Hide Super Admin + Project Manager from live workforce / Tech Team boards.
+    roles: {
+      none: {
+        role: {
+          key: { in: [SystemRole.SUPER_ADMIN, SystemRole.PROJECT_MANAGER] },
+        },
+      },
+    },
   },
 };
 
