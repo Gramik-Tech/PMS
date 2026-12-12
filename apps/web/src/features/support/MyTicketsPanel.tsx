@@ -7,6 +7,7 @@ import {
   GuestTicketStats,
   guestTicketStats,
   listGuestTickets,
+  hangupGuestTicketCallKeepalive,
   setGuestTicketTyping,
   signalGuestTicketCall,
   TICKET_CATEGORIES,
@@ -169,6 +170,9 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
         setActive((prev) => (prev ? { ...prev, call: res.call } : prev));
       }
       return res;
+    },
+    hangupKeepalive: () => {
+      if (active?.id) hangupGuestTicketCallKeepalive(guestToken, active.id);
     },
   });
 

@@ -95,6 +95,25 @@ export function signalSupportTicketCall(
   );
 }
 
+/** Best-effort hangup on refresh/close (survives page teardown). */
+export function hangupSupportTicketCallKeepalive(id: string) {
+  try {
+    const raw = localStorage.getItem('pms_tokens');
+    const tokens = raw ? (JSON.parse(raw) as { accessToken?: string }) : null;
+    const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1';
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (tokens?.accessToken) headers.Authorization = `Bearer ${tokens.accessToken}`;
+    void fetch(`${API_BASE}/support/tickets/${id}/call`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'hangup' }),
+      keepalive: true,
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
 export function fetchSupportAssignees() {
   return api<SupportAssignee[]>('/support/tickets/assignees');
 }

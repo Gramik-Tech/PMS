@@ -20,6 +20,7 @@ import {
   addTicketCallIce,
   endTicketCall,
   getTicketCall,
+  heartbeatTicketCall,
   inviteTicketCall,
   listIncomingStaffCalls,
 } from '../../common/ticket-call.store';
@@ -312,6 +313,9 @@ export class SupportTicketsService {
         case SupportTicketCallAction.REJECT:
         case SupportTicketCallAction.HANGUP:
           endTicketCall(id);
+          break;
+        case SupportTicketCallAction.HEARTBEAT:
+          heartbeatTicketCall(id, 'staff', user.userId);
           break;
         default:
           throw new BadRequestException('Unknown call action');

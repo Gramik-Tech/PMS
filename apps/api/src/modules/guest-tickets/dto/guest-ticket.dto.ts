@@ -98,6 +98,8 @@ export enum TicketCallAction {
   REJECT = 'reject',
   HANGUP = 'hangup',
   ICE = 'ice',
+  /** Keep call alive while UI is open; missing heartbeats end the call. */
+  HEARTBEAT = 'heartbeat',
 }
 
 export class TicketCallSignalDto {

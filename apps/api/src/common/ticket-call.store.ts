@@ -28,12 +28,26 @@ export type CallSession = {
   answer: SdpPayload | null;
   iceCaller: IcePayload[];
   iceCallee: IcePayload[];
+  /** Presence clocks — refresh/leave without hangup ends the call for both. */
+  callerSeenAt: number;
+  calleeSeenAt: number;
   updatedAt: number;
   endedAt: number | null;
 };
 
 const END_TTL_MS = 12_000;
+/** If either side stops polling/heartbeating (e.g. refresh), drop the call. */
+const STALE_MS = 8_000;
 const store = new Map<string, CallSession>();
+
+function markEnded(s: CallSession) {
+  s.status = 'ended';
+  s.endedAt = Date.now();
+  s.updatedAt = s.endedAt;
+  s.offer = null;
+  s.answer = null;
+  store.set(s.ticketId, s);
+}
 
 function prune(ticketId: string) {
   const s = store.get(ticketId);
@@ -42,7 +56,13 @@ function prune(ticketId: string) {
     store.delete(ticketId);
     return null;
   }
-  return s;
+  if (s.status === 'ringing' || s.status === 'active') {
+    const now = Date.now();
+    if (now - s.callerSeenAt > STALE_MS || now - s.calleeSeenAt > STALE_MS) {
+      markEnded(s);
+    }
+  }
+  return store.get(ticketId) || null;
 }
 
 function idleView() {
@@ -77,7 +97,39 @@ function isCallee(s: CallSession, party: CallParty, userId?: string | null) {
   return Boolean(userId && s.calleeUserId === userId);
 }
 
-/** Snapshot for a viewer (ICE is copied; clients dedupe). */
+function touchParty(s: CallSession, party: CallParty, userId?: string | null) {
+  const now = Date.now();
+  if (isCaller(s, party, userId)) {
+    s.callerSeenAt = now;
+    s.updatedAt = now;
+  } else if (isCallee(s, party, userId)) {
+    s.calleeSeenAt = now;
+    s.updatedAt = now;
+  }
+  store.set(s.ticketId, s);
+}
+
+function endedView(s: CallSession) {
+  return {
+    status: s.status,
+    ticketId: s.ticketId,
+    ticketNumber: s.ticketNumber,
+    title: s.title,
+    caller: s.caller,
+    callerUserId: s.callerUserId,
+    callerName: s.callerName,
+    callerTitle: s.callerTitle,
+    callee: s.callee,
+    calleeUserId: s.calleeUserId,
+    offer: null as SdpPayload | null,
+    answer: null as SdpPayload | null,
+    ice: [] as IcePayload[],
+    role: null as 'caller' | 'callee' | null,
+    updatedAt: s.updatedAt,
+  };
+}
+
+/** Snapshot for a viewer (ICE is copied; clients dedupe). Also refreshes presence. */
 export function getTicketCall(
   ticketId: string,
   party: CallParty,
@@ -85,6 +137,11 @@ export function getTicketCall(
 ) {
   const s = prune(ticketId);
   if (!s || s.status === 'idle') return idleView();
+  if (s.status === 'ended') return endedView(s);
+
+  if (isCaller(s, party, userId) || isCallee(s, party, userId)) {
+    touchParty(s, party, userId);
+  }
 
   const caller = isCaller(s, party, userId);
   const callee = isCallee(s, party, userId);
@@ -110,6 +167,18 @@ export function getTicketCall(
   };
 }
 
+/** Explicit heartbeat (while UI is in a call). */
+export function heartbeatTicketCall(
+  ticketId: string,
+  party: CallParty,
+  userId?: string | null,
+) {
+  const s = prune(ticketId);
+  if (!s || (s.status !== 'ringing' && s.status !== 'active')) return idleView();
+  touchParty(s, party, userId);
+  return getTicketCall(ticketId, party, userId);
+}
+
 export function inviteTicketCall(opts: {
   ticketId: string;
   ticketNumber: string;
@@ -133,6 +202,7 @@ export function inviteTicketCall(opts: {
   if (opts.callee === 'guest' && !opts.guestEmail?.trim()) {
     throw new Error('Guest email missing for call');
   }
+  const now = Date.now();
   const session: CallSession = {
     ticketId: opts.ticketId,
     ticketNumber: opts.ticketNumber,
@@ -149,7 +219,9 @@ export function inviteTicketCall(opts: {
     answer: null,
     iceCaller: [],
     iceCallee: [],
-    updatedAt: Date.now(),
+    callerSeenAt: now,
+    calleeSeenAt: now,
+    updatedAt: now,
     endedAt: null,
   };
   store.set(opts.ticketId, session);
@@ -164,6 +236,7 @@ export function acceptTicketCall(ticketId: string, answer: SdpPayload) {
   s.answer = answer;
   s.status = 'active';
   s.updatedAt = Date.now();
+  s.calleeSeenAt = s.updatedAt;
   store.set(ticketId, s);
   return s;
 }
@@ -180,40 +253,21 @@ export function addTicketCallIce(
   if (isCaller(s, party, userId)) s.iceCaller.push(ice);
   else if (isCallee(s, party, userId)) s.iceCallee.push(ice);
   else return;
-  s.updatedAt = Date.now();
-  store.set(ticketId, s);
+  touchParty(s, party, userId);
 }
 
 export function endTicketCall(ticketId: string) {
   const s = prune(ticketId);
   if (!s) return idleView();
-  s.status = 'ended';
-  s.endedAt = Date.now();
-  s.updatedAt = s.endedAt;
-  store.set(ticketId, s);
-  return {
-    status: s.status,
-    ticketId: s.ticketId,
-    ticketNumber: s.ticketNumber,
-    title: s.title,
-    caller: s.caller,
-    callerUserId: s.callerUserId,
-    callerName: s.callerName,
-    callerTitle: s.callerTitle,
-    callee: s.callee,
-    calleeUserId: s.calleeUserId,
-    offer: null,
-    answer: null,
-    ice: [] as IcePayload[],
-    role: null as 'caller' | 'callee' | null,
-    updatedAt: s.updatedAt,
-  };
+  if (s.status === 'ended') return endedView(s);
+  markEnded(s);
+  return endedView(s);
 }
 
 /** Ringing calls where this staff user is the callee (assigned person). */
 export function listIncomingStaffCalls(userId: string) {
   const out: ReturnType<typeof getTicketCall>[] = [];
-  for (const ticketId of store.keys()) {
+  for (const ticketId of [...store.keys()]) {
     const s = prune(ticketId);
     if (!s || s.status !== 'ringing') continue;
     if (s.callee !== 'staff' || s.calleeUserId !== userId) continue;
@@ -226,7 +280,7 @@ export function listIncomingStaffCalls(userId: string) {
 export function listIncomingGuestCalls(email: string) {
   const key = email.trim().toLowerCase();
   const out: ReturnType<typeof getTicketCall>[] = [];
-  for (const ticketId of store.keys()) {
+  for (const ticketId of [...store.keys()]) {
     const s = prune(ticketId);
     if (!s || s.status !== 'ringing') continue;
     if (s.callee !== 'guest' || s.guestEmail !== key) continue;
@@ -236,7 +290,7 @@ export function listIncomingGuestCalls(email: string) {
 }
 
 export function getActiveStaffCall(userId: string) {
-  for (const ticketId of store.keys()) {
+  for (const ticketId of [...store.keys()]) {
     const s = prune(ticketId);
     if (!s) continue;
     if (s.status !== 'ringing' && s.status !== 'active') continue;

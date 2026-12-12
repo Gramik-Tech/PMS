@@ -4,6 +4,7 @@ import { useAuth } from '../../lib/auth';
 import {
   fetchGuestIncomingCalls,
   getGuestTicket,
+  hangupGuestTicketCallKeepalive,
   signalGuestTicketCall,
 } from './guestApi';
 import { loadGuestSession } from './guestSession';
@@ -126,6 +127,9 @@ export function IncomingGuestCallOverlay() {
       const res = await signalGuestTicketCall(guestToken, ticketId, payload);
       if (res?.call) setRemoteCall(res.call);
       return res;
+    },
+    hangupKeepalive: () => {
+      if (ticketId && guestToken) hangupGuestTicketCallKeepalive(guestToken, ticketId);
     },
   });
 

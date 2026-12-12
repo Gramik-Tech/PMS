@@ -197,6 +197,23 @@ export function signalGuestTicketCall(
   );
 }
 
+/** Best-effort hangup on refresh/close (survives page teardown). */
+export function hangupGuestTicketCallKeepalive(guestToken: string, id: string) {
+  try {
+    void fetch(`${API_BASE}/guest/tickets/${id}/call`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Guest-Token': guestToken,
+      },
+      body: JSON.stringify({ action: 'hangup' }),
+      keepalive: true,
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
 export function fetchGuestIncomingCalls(guestToken: string) {
   return guestFetch<{ calls: import('./ticketCallTypes').TicketCallState[] }>(
     '/guest/calls/incoming',

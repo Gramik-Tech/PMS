@@ -15,6 +15,7 @@ import {
   fetchSupportStats,
   fetchSupportTicket,
   fetchSupportTickets,
+  hangupSupportTicketCallKeepalive,
   setSupportTicketTyping,
   signalSupportTicketCall,
   startSupportTicketTimer,
@@ -228,6 +229,9 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
         setActive((prev) => (prev ? { ...prev, call: res.call } : prev));
       }
       return res;
+    },
+    hangupKeepalive: () => {
+      if (active?.id) hangupSupportTicketCallKeepalive(active.id);
     },
   });
 

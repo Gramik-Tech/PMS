@@ -23,7 +23,7 @@ export type TicketCallState = {
 };
 
 export type TicketCallSignal = {
-  action: 'invite' | 'accept' | 'reject' | 'hangup' | 'ice';
+  action: 'invite' | 'accept' | 'reject' | 'hangup' | 'ice' | 'heartbeat';
   sdp?: { type: string; sdp: string };
   ice?: {
     candidate: string;

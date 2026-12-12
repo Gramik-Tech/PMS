@@ -22,6 +22,7 @@ import {
   acceptTicketCall,
   addTicketCallIce,
   endTicketCall,
+  heartbeatTicketCall,
   getTicketCall,
   inviteTicketCall,
   listIncomingGuestCalls,
@@ -400,6 +401,9 @@ export class GuestTicketsService {
         case TicketCallAction.REJECT:
         case TicketCallAction.HANGUP:
           endTicketCall(id);
+          break;
+        case TicketCallAction.HEARTBEAT:
+          heartbeatTicketCall(id, 'guest');
           break;
         default:
           throw new BadRequestException('Unknown call action');

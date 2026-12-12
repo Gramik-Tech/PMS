@@ -72,6 +72,8 @@ export enum SupportTicketCallAction {
   REJECT = 'reject',
   HANGUP = 'hangup',
   ICE = 'ice',
+  /** Keep call alive while UI is open; missing heartbeats end the call. */
+  HEARTBEAT = 'heartbeat',
 }
 
 export class SupportTicketCallSignalDto {

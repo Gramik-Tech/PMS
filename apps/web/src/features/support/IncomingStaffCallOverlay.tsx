@@ -4,7 +4,7 @@ import { useAuth } from '../../lib/auth';
 import { startRingtoneLoop, unlockAudioPlayback, type RingtoneHandle } from './callAudio';
 import { TicketAudioCall } from './TicketAudioCall';
 import type { TicketCallState } from './ticketCallTypes';
-import { signalSupportTicketCall } from './staffSupportApi';
+import { hangupSupportTicketCallKeepalive, signalSupportTicketCall } from './staffSupportApi';
 import { useTicketAudioCall } from './useTicketAudioCall';
 
 type IncomingResponse = { calls: TicketCallState[] };
@@ -83,6 +83,9 @@ export function IncomingStaffCallOverlay() {
       const res = await signalSupportTicketCall(ticketId, payload);
       if (res?.call) setRemoteCall(res.call);
       return res;
+    },
+    hangupKeepalive: () => {
+      if (ticketId) hangupSupportTicketCallKeepalive(ticketId);
     },
   });
 

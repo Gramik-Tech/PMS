@@ -14,6 +14,8 @@ type Options = {
   party: TicketCallParty;
   remoteCall: TicketCallState | null | undefined;
   signal: (payload: TicketCallSignal) => Promise<{ call?: TicketCallState } | void>;
+  /** Refresh/close: clear call for both sides (keepalive fetch). */
+  hangupKeepalive?: () => void;
 };
 
 export type LocalCallUi =
@@ -30,6 +32,7 @@ export function useTicketAudioCall({
   party,
   remoteCall,
   signal,
+  hangupKeepalive,
 }: Options) {
   const [ui, setUi] = useState<LocalCallUi>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +50,14 @@ export function useTicketAudioCall({
   const ringbackRef = useRef<RingtoneHandle | null>(null);
   const signalRef = useRef(signal);
   signalRef.current = signal;
+  const hangupKeepaliveRef = useRef(hangupKeepalive);
+  hangupKeepaliveRef.current = hangupKeepalive;
+  const ticketIdRef = useRef(ticketId);
+  ticketIdRef.current = ticketId;
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
+  const inCallUi = (u: LocalCallUi) =>
+    u === 'calling' || u === 'incoming' || u === 'connecting' || u === 'active';
 
   const flushPendingIce = useCallback(async (pc: RTCPeerConnection) => {
     const pending = pendingIceRef.current.splice(0);
@@ -328,6 +339,7 @@ export function useTicketAudioCall({
     if (call?.status === 'ended') {
       if (ui !== 'idle' && ui !== 'ended') {
         cleanup();
+        setError(null);
         setUi('ended');
         window.setTimeout(() => setUi('idle'), 1500);
       }
@@ -337,6 +349,7 @@ export function useTicketAudioCall({
     if (!call || call.status === 'idle') {
       if (ui === 'incoming' || ui === 'connecting' || ui === 'active' || ui === 'calling') {
         cleanup();
+        setError(null);
         setUi('idle');
       }
       return;
@@ -415,6 +428,31 @@ export function useTicketAudioCall({
   useEffect(() => {
     if (ui !== 'calling') stopRingback();
   }, [stopRingback, ui]);
+
+  // Heartbeat so the other side drops the call if we refresh / go offline.
+  useEffect(() => {
+    if (!enabled || !ticketId || !inCallUi(ui)) return;
+    const beat = () => {
+      void signalRef.current({ action: 'heartbeat' }).catch(() => undefined);
+    };
+    beat();
+    const id = window.setInterval(beat, 2500);
+    return () => window.clearInterval(id);
+  }, [enabled, ticketId, ui]);
+
+  // Refresh / tab close → end call for both sides immediately.
+  useEffect(() => {
+    const leave = () => {
+      if (!ticketIdRef.current || !inCallUi(uiRef.current)) return;
+      hangupKeepaliveRef.current?.();
+    };
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('beforeunload', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('beforeunload', leave);
+    };
+  }, []);
 
   return {
     ui,
