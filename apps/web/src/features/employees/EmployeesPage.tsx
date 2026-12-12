@@ -155,27 +155,18 @@ export function EmployeesPage() {
     load().catch(() => undefined);
   }, [load]);
 
-  // Project Managers have their own People page; keep them out of Employees.
-  const staffMasters = useMemo(
-    () =>
-      masters.filter(
-        (e) =>
-          !(e.user.roles || []).some((r) => r.role.key === 'PROJECT_MANAGER'),
-      ),
-    [masters],
-  );
-
+  // Project Managers included; Super Admin still excluded by API list.
   const rows = useMemo(
     () =>
       buildDashboardRows({
-        masters: staffMasters,
+        masters,
         kpiItems,
         hoursItems,
         leaveEmployeeIds: leaveIds,
         rangeFrom,
         rangeTo,
       }),
-    [staffMasters, kpiItems, hoursItems, leaveIds, rangeFrom, rangeTo],
+    [masters, kpiItems, hoursItems, leaveIds, rangeFrom, rangeTo],
   );
 
   const designations = useMemo(() => {
