@@ -8,7 +8,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 
-type LeaveIntent = 'logout' | 'close' | null;
+type LeaveIntent = 'logout' | null;
 
 function workLabel(active: ActiveTimerResponse | null) {
   if (!active?.item) return 'this work';
@@ -23,6 +23,7 @@ export function ActiveWorkGuard() {
   const [active, setActive] = useState<ActiveTimerResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaveIntent, setLeaveIntent] = useState<LeaveIntent>(null);
+  const [freedNotice, setFreedNotice] = useState<{ label: string } | null>(null);
 
   const refresh = useCallback(async () => {
     if (!user) return;
@@ -58,12 +59,11 @@ export function ActiveWorkGuard() {
     if (!isRunning) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
-      e.returnValue = `You are working on ${workLabel(active)}. Stop or complete the timer before leaving.`;
-      return e.returnValue;
+      e.returnValue = '';
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [isRunning, active]);
+  }, [isRunning]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -81,8 +81,20 @@ export function ActiveWorkGuard() {
     return () => document.removeEventListener('click', onClickCapture, true);
   }, [isRunning]);
 
+  useEffect(() => {
+    if (!freedNotice) return;
+    const t = window.setTimeout(() => setFreedNotice(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [freedNotice]);
+
+  function showFreed(label: string) {
+    setFreedNotice({ label });
+    push('Timer stopped — you are Free from Tasks');
+  }
+
   async function stopTimerOnly() {
     if (!active?.item || !active.kind) return;
+    const label = workLabel(active);
     setBusy(true);
     try {
       if (active.kind === 'TASK') {
@@ -96,11 +108,11 @@ export function ActiveWorkGuard() {
           body: '{}',
         });
       }
-      push('Timer stopped');
       notifyTimerChanged();
       setActive({ active: false, kind: null, item: null });
       const intent = leaveIntent;
       setLeaveIntent(null);
+      showFreed(label);
       if (intent === 'logout') await logout();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Failed to stop timer');
@@ -111,6 +123,7 @@ export function ActiveWorkGuard() {
 
   async function completeWork() {
     if (!active?.item || !active.kind) return;
+    const label = workLabel(active);
     setBusy(true);
     try {
       if (active.kind === 'TASK') {
@@ -122,7 +135,6 @@ export function ActiveWorkGuard() {
           method: 'POST',
           body: JSON.stringify({ status: 'COMPLETED' }),
         });
-        push('Task completed');
       } else {
         await api(`/support/tickets/${active.item.id}/timer/stop`, {
           method: 'POST',
@@ -132,12 +144,12 @@ export function ActiveWorkGuard() {
           method: 'PATCH',
           body: JSON.stringify({ status: 'RESOLVED' }),
         });
-        push('Ticket resolved');
       }
       notifyTimerChanged();
       setActive({ active: false, kind: null, item: null });
       const intent = leaveIntent;
       setLeaveIntent(null);
+      showFreed(label);
       if (intent === 'logout') await logout();
     } catch (err) {
       push(err instanceof Error ? err.message : 'Failed to complete');
@@ -146,40 +158,40 @@ export function ActiveWorkGuard() {
     }
   }
 
-  if (!isRunning || !active?.item) return null;
-
-  const label = workLabel(active);
-  const kindLabel = active.kind === 'TICKET' ? 'ticket' : 'task';
+  const label = active?.item ? workLabel(active) : '';
+  const kindLabel = active?.kind === 'TICKET' ? 'ticket' : 'task';
 
   return (
     <>
-      <div className="active-work-bar" role="status" aria-live="polite">
-        <div className="active-work-bar-copy">
-          <span className="active-work-dot" aria-hidden />
-          <div>
-            <div className="active-work-title">You are working on this {kindLabel}</div>
-            <div className="active-work-label">{label}</div>
+      {isRunning && active?.item ? (
+        <div className="active-work-bar" role="status" aria-live="polite">
+          <div className="active-work-bar-copy">
+            <span className="active-work-dot" aria-hidden />
+            <div>
+              <div className="active-work-title">You are working on this {kindLabel}</div>
+              <div className="active-work-label">{label}</div>
+            </div>
+          </div>
+          <div className="active-work-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() => void stopTimerOnly()}
+            >
+              Stop timer
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={busy}
+              onClick={() => void completeWork()}
+            >
+              Complete
+            </button>
           </div>
         </div>
-        <div className="active-work-actions">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={busy}
-            onClick={() => void stopTimerOnly()}
-          >
-            Stop timer
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={busy}
-            onClick={() => void completeWork()}
-          >
-            Complete
-          </button>
-        </div>
-      </div>
+      ) : null}
 
       {leaveIntent ? (
         <div
@@ -193,10 +205,16 @@ export function ActiveWorkGuard() {
             aria-labelledby="active-work-modal-title"
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="active-work-modal-icon" aria-hidden>
+              <span className="active-work-modal-pulse" />
+            </div>
             <h3 id="active-work-modal-title">Timer still running</h3>
             <p>
-              You are working on <strong>{label}</strong>. Stop or complete it before
-              {leaveIntent === 'logout' ? ' logging out' : ' leaving'}.
+              Aapka timer band ho jayega aur aap <strong>Free from Tasks</strong> ho
+              jayenge.
+            </p>
+            <p className="active-work-modal-task">
+              Current {kindLabel}: <strong>{label}</strong>
             </p>
             <div className="active-work-modal-actions">
               <button
@@ -205,23 +223,50 @@ export function ActiveWorkGuard() {
                 disabled={busy}
                 onClick={() => setLeaveIntent(null)}
               >
-                Stay
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={busy}
-                onClick={() => void stopTimerOnly()}
-              >
-                Stop timer
+                Keep working
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
                 disabled={busy}
-                onClick={() => void completeWork()}
+                onClick={() => void stopTimerOnly()}
               >
-                Complete
+                Stop timer & leave
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {freedNotice ? (
+        <div
+          className="active-work-overlay active-work-overlay-success"
+          onClick={() => setFreedNotice(null)}
+        >
+          <div
+            className="active-work-modal active-work-modal-success"
+            role="status"
+            aria-live="polite"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="active-work-modal-icon is-success" aria-hidden>
+              ✓
+            </div>
+            <h3>Timer band ho gaya</h3>
+            <p>
+              Aap ab <strong>Free from Tasks</strong> ho. Jab ready ho, naya task Start
+              kar sakte ho.
+            </p>
+            {freedNotice.label ? (
+              <p className="active-work-modal-task">{freedNotice.label}</p>
+            ) : null}
+            <div className="active-work-modal-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setFreedNotice(null)}
+              >
+                Okay
               </button>
             </div>
           </div>
