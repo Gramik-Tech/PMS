@@ -65,6 +65,39 @@ export class MailService {
     return null;
   }
 
+  async sendHtmlEmail(opts: {
+    to: string | string[];
+    cc?: string | string[];
+    bcc?: string | string[];
+    subject: string;
+    html: string;
+    text?: string;
+  }) {
+    const transporter = this.getTransporter();
+    if (!transporter) {
+      this.logger.warn(`Mail not configured — skipped: ${opts.subject}`);
+      return { delivered: false, error: 'Mail not configured' as string | null };
+    }
+
+    try {
+      await transporter.sendMail({
+        from: this.getFrom(),
+        to: opts.to,
+        cc: opts.cc?.length ? opts.cc : undefined,
+        bcc: opts.bcc?.length ? opts.bcc : undefined,
+        subject: opts.subject,
+        html: opts.html,
+        text: opts.text,
+      });
+      this.logger.log(`HTML email delivered: ${opts.subject}`);
+      return { delivered: true, error: null as string | null };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'unknown mail error';
+      this.logger.error(`HTML email failed (${opts.subject}): ${message}`);
+      return { delivered: false, error: message };
+    }
+  }
+
   async sendOtpEmail(to: string, otp: string, purposeLabel: string) {
     const subject = `Gramik PMS — ${purposeLabel} OTP`;
     const text = [

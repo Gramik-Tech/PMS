@@ -38,6 +38,12 @@ const adminLinks: NavItem[] = [
   { to: '/kpis', label: 'KPI Management', permission: 'kpi.read', group: 'insights' },
   { to: '/reports', label: 'Reports', permission: 'monitoring.reports', group: 'insights' },
   {
+    to: '/automated-reports',
+    label: 'Automated Reports',
+    permission: 'settings.write',
+    group: 'system',
+  },
+  {
     to: '/monitoring',
     label: 'Monitoring',
     permission: 'monitoring.employees',
@@ -85,6 +91,8 @@ const icons: Record<string, string> = {
   Screenshots: 'M5 7h14v10H5zM9 7l1.5-2h3L15 7',
   Devices: 'M5 6h14v9H5zM9 18h6',
   Reports: 'M6 18V9m6 9V5m6 13v-6',
+  'Automated Reports':
+    'M4 4h16v4H4zM4 10h10v10H4zM16 10h4v4h-4zM16 16h4v4h-4z',
   KPIs: 'M5 19V9m5 10V5m5 14v-7m5 7V8',
   'KPI Management': 'M5 19V9m5 10V5m5 14v-7m5 7V8',
   'Project Managers': 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 8a7 7 0 0 1 14 0M17 8h4M19 6v4',
@@ -163,6 +171,7 @@ function MenuIcon({ open }: { open: boolean }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout, hasPermission, primaryRole, isEmployeeOnly, isProjectManager } =
     useAuth();
+  const isSuperAdmin = Boolean(user?.roles?.includes('SUPER_ADMIN'));
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -182,6 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const links = useMemo(() => {
     const filtered = adminLinks.filter((l) => {
+      if (l.to === '/automated-reports' && !isSuperAdmin) return false;
       if (isProjectManager) {
         if (!projectManagerPaths.has(l.to)) return false;
         if (l.to === '/support-desk') return hasPermission('tickets.read');
@@ -204,7 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : filtered;
 
     return withActivity;
-  }, [hasPermission, isEmployeeOnly, isProjectManager]);
+  }, [hasPermission, isEmployeeOnly, isProjectManager, isSuperAdmin]);
 
   const grouped = useMemo(() => {
     return GROUP_ORDER.map((group) => ({

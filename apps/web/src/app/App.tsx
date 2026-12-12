@@ -21,6 +21,7 @@ import { OpenTicketsPage } from '../features/support/OpenTicketsPage';
 import { HelpFaqPage } from '../features/support/HelpFaqPage';
 import { IncomingGuestCallOverlay } from '../features/support/IncomingGuestCallOverlay';
 import { StaffSupportPage } from '../features/support/StaffSupportPage';
+import { AutomatedReportsPage } from '../features/settings/AutomatedReportsPage';
 
 function AuthLoading() {
   return (
@@ -215,6 +216,14 @@ export function App() {
                   element={
                     <RequirePermission permission="monitoring.reports">
                       <ReportsPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/automated-reports"
+                  element={
+                    <RequirePermission permission="settings.write">
+                      <AutomatedReportsPage />
                     </RequirePermission>
                   }
                 />

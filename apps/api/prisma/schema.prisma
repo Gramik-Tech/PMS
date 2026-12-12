@@ -868,3 +868,56 @@ model GuestEmailOtp {
   @@index([email, purpose, createdAt])
   @@index([expiresAt])
 }
+
+enum AutomatedReportKind {
+  MORNING
+  EVENING
+  TEST
+  PREVIEW
+  INDIVIDUAL
+}
+
+enum EmailDeliveryStatus {
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/** Singleton-style settings row (id = "default"). */
+model AutomatedReportSettings {
+  id                 String   @id @default("default")
+  morningEnabled     Boolean  @default(true)
+  eveningEnabled     Boolean  @default(true)
+  morningTime        String   @default("10:00")
+  eveningTime        String   @default("19:00")
+  toEmails           String[] @default([])
+  ccEmails           String[] @default([])
+  bccEmails          String[] @default([])
+  locationFilter     String?
+  employeeIds        String[] @default([])
+  /// ISO weekday numbers: 1=Mon … 7=Sun
+  workingDays        Int[]    @default([1, 2, 3, 4, 5, 6])
+  sendIndividual     Boolean  @default(false)
+  sendConsolidated   Boolean  @default(true)
+  lastMorningSentDate String?
+  lastEveningSentDate String?
+  updatedAt          DateTime @updatedAt
+  updatedById        String?
+}
+
+model EmailDeliveryLog {
+  id           String               @id @default(cuid())
+  kind         AutomatedReportKind
+  subject      String
+  toEmails     String[]             @default([])
+  ccEmails     String[]             @default([])
+  bccEmails    String[]             @default([])
+  status       EmailDeliveryStatus
+  error        String?
+  reportDate   String?
+  triggeredBy  String?
+  createdAt    DateTime             @default(now())
+
+  @@index([createdAt])
+  @@index([kind, createdAt])
+}

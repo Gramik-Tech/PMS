@@ -18,6 +18,7 @@ import { MailModule } from './modules/mail/mail.module';
 import { GuestTicketsModule } from './modules/guest-tickets/guest-tickets.module';
 import { SupportTicketsModule } from './modules/support-tickets/support-tickets.module';
 import { KpisModule } from './modules/kpis/kpis.module';
+import { AutomatedReportsModule } from './modules/automated-reports/automated-reports.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 
 @Module({
@@ -40,6 +41,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
     GuestTicketsModule,
     SupportTicketsModule,
     KpisModule,
+    AutomatedReportsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
