@@ -336,6 +336,7 @@ model ProjectMember {
 
 model ItTask {
   id                   String       @id @default(cuid())
+  taskNumber           String?      @unique
   title                String
   description          String?
   projectId            String?
@@ -370,6 +371,7 @@ model ItTask {
   @@index([createdById])
   @@index([deletedAt])
   @@index([category])
+  @@index([taskNumber])
 }
 
 model ItTaskAssignment {

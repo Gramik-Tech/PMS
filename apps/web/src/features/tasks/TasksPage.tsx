@@ -23,6 +23,7 @@ type WorkSession = {
 
 type Task = {
   id: string;
+  taskNumber?: string | null;
   title: string;
   description?: string | null;
   status: TaskStatus;
@@ -518,6 +519,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                 <table className="table">
                   <thead>
                     <tr>
+                      <th>ID</th>
                       <th>Title</th>
                       <th>Project</th>
                       <th>Start</th>
@@ -545,6 +547,9 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                               : undefined
                           }
                         >
+                          <td className="tabular-nums text-xs whitespace-nowrap">
+                            {t.taskNumber || '—'}
+                          </td>
                           <td>{t.title}</td>
                           <td>{t.project?.name || '—'}</td>
                           <td className="whitespace-nowrap">
@@ -628,6 +633,11 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                           key={t.id}
                           className="rounded-xl border border-[var(--border)] p-3 bg-[var(--bg-elevated)] shadow-sm"
                         >
+                          {t.taskNumber ? (
+                            <div className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                              {t.taskNumber}
+                            </div>
+                          ) : null}
                           <div className="font-medium text-sm">{t.title}</div>
                           <div className="text-xs text-[var(--text-muted)] mt-1">
                             {t.assignments[0]?.employee.user.fullName || 'Unassigned'}
@@ -688,6 +698,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                 <div>
                   <div className="text-xs text-[var(--text-muted)] uppercase tracking-wide">
                     Edit task
+                    {editing.taskNumber ? ` · ${editing.taskNumber}` : ''}
                   </div>
                   <h3>{editing.title}</h3>
                 </div>

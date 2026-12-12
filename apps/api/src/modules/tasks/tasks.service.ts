@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  EmployeeLocation,
   GuestTicketStatus,
   NotificationType,
   SystemRole,
@@ -76,6 +77,47 @@ export class TasksService {
     statusHistory: { orderBy: { createdAt: 'desc' as const }, take: 20 },
     workSessions: { orderBy: { startedAt: 'desc' as const }, take: 20 },
   };
+
+  private taskPrefix(location?: EmployeeLocation | string | null) {
+    return location === EmployeeLocation.LUCKNOW || location === 'LUCKNOW'
+      ? 'GR-TL'
+      : 'GR-TN';
+  }
+
+  private async nextTaskNumber(location?: EmployeeLocation | string | null) {
+    const prefix = this.taskPrefix(location);
+    const latest = await this.prisma.itTask.findFirst({
+      where: { taskNumber: { startsWith: `${prefix}-` } },
+      orderBy: { taskNumber: 'desc' },
+      select: { taskNumber: true },
+    });
+    const next = latest?.taskNumber
+      ? Number(latest.taskNumber.slice(prefix.length + 1)) + 1
+      : 1;
+    const seq = Number.isFinite(next) && next > 0 ? next : 1;
+    return `${prefix}-${String(seq).padStart(3, '0')}`;
+  }
+
+  private async resolveTaskLocation(
+    assigneeId?: string | null,
+    createdByUserId?: string,
+  ): Promise<EmployeeLocation> {
+    if (assigneeId) {
+      const assignee = await this.prisma.employeeProfile.findUnique({
+        where: { id: assigneeId },
+        select: { location: true },
+      });
+      if (assignee?.location) return assignee.location;
+    }
+    if (createdByUserId) {
+      const creator = await this.prisma.employeeProfile.findFirst({
+        where: { userId: createdByUserId, deletedAt: null },
+        select: { location: true },
+      });
+      if (creator?.location) return creator.location;
+    }
+    return EmployeeLocation.NOIDA;
+  }
 
   private isElevated(user: AuthUser) {
     return user.roles.some((r) =>
@@ -154,6 +196,7 @@ export class TasksService {
           task: {
             select: {
               id: true,
+              taskNumber: true,
               title: true,
               status: true,
               priority: true,
@@ -274,7 +317,7 @@ export class TasksService {
           kind: 'TASK',
           id: s.task.id,
           title: s.task.title,
-          ticketNumber: null,
+          ticketNumber: s.task.taskNumber,
           status: s.task.status,
           priority: s.task.priority,
           project: s.task.project?.name || null,
@@ -356,6 +399,7 @@ export class TasksService {
           },
           select: {
             id: true,
+            taskNumber: true,
             title: true,
             status: true,
             priority: true,
@@ -425,7 +469,7 @@ export class TasksService {
           kind: 'TASK',
           id: t.id,
           title: t.title,
-          ticketNumber: null,
+          ticketNumber: t.taskNumber,
           status: t.status,
           priority: t.priority,
           project: t.project?.name || null,
@@ -548,8 +592,11 @@ export class TasksService {
     // Elevated roles can still pass a different assigneeId explicitly.
     const assigneeId = dto.assigneeId || user.employeeId || undefined;
     const status = assigneeId ? TaskStatus.ASSIGNED : TaskStatus.NEW;
+    const location = await this.resolveTaskLocation(assigneeId, user.userId);
+    const taskNumber = await this.nextTaskNumber(location);
     const task = await this.prisma.itTask.create({
       data: {
+        taskNumber,
         title: dto.title,
         description: dto.description,
         projectId: dto.projectId,

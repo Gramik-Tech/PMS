@@ -896,6 +896,7 @@ export function TaskPlanningBoard({
                   <th>#</th>
                   <th>Employee</th>
                   <th>Type</th>
+                  <th>ID</th>
                   <th>Title</th>
                   <th>Priority</th>
                   <th>Status</th>
@@ -915,6 +916,9 @@ export function TaskPlanningBoard({
                       >
                         {row.kind === 'TICKET' ? 'Ticket' : 'Task'}
                       </span>
+                    </td>
+                    <td className="tabular-nums text-xs">
+                      {row.ticketNumber || '—'}
                     </td>
                     <td>{row.title}</td>
                     <td>
