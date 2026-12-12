@@ -134,6 +134,8 @@ textarea {
 .table-card {
   overflow-x: auto;
   overflow-y: hidden;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
 }
 
 .btn {
@@ -215,18 +217,36 @@ textarea {
 
 .table {
   width: 100%;
-  min-width: 680px;
+  min-width: 720px;
   border-collapse: collapse;
 }
 
 .table th,
 .table td {
   text-align: left;
-  padding: 0.7rem 0.9rem;
+  padding: 0.65rem 0.75rem;
   border-bottom: 1px solid var(--border);
   font-size: 0.84rem;
   vertical-align: middle;
   white-space: nowrap;
+}
+
+.table td.table-cell-wrap {
+  white-space: normal;
+  min-width: 140px;
+  max-width: 260px;
+  overflow-wrap: anywhere;
+}
+
+.table td.table-actions {
+  white-space: normal;
+}
+
+.table-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-width: 220px;
 }
 
 .table th {
@@ -554,13 +574,22 @@ textarea {
 .app-main {
   background: var(--bg);
   min-width: 0;
+  overflow-x: hidden;
 }
 
 .app-main-inner {
   width: 100%;
-  max-width: none;
+  max-width: 100%;
+  min-width: 0;
   margin: 0;
   animation: page-enter 0.28s var(--ease-out);
+}
+
+.page-stack {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 @keyframes page-enter {
@@ -3268,11 +3297,6 @@ textarea {
   flex-wrap: wrap;
   gap: 0.4rem;
   align-items: center;
-}
-
-.page-stack {
-  display: grid;
-  gap: 0.85rem;
 }
 
 .section-card-head {

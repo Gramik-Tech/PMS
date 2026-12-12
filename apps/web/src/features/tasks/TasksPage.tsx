@@ -657,7 +657,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
           )}
 
           {view === 'list' || mineOnly ? (
-            <div className="card table-card">
+            <div className="card table-card tasks-table-card">
               {(mineOnly ? filteredMyTasks : items).length === 0 ? (
                 <EmptyState
                   title={
@@ -724,26 +724,28 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                           <td className="tabular-nums text-xs whitespace-nowrap">
                             {t.taskNumber || '—'}
                           </td>
-                          <td>{t.title}</td>
-                          <td>{t.project?.name || '—'}</td>
+                          <td className="table-cell-wrap">
+                            <div className="font-medium">{t.title}</div>
+                          </td>
+                          <td className="table-cell-wrap">{t.project?.name || '—'}</td>
                           <td className="whitespace-nowrap">
                             {formatTaskDate(t.startDate || t.createdAt)}
                           </td>
                           <td className="whitespace-nowrap">{formatTaskDate(t.dueDate)}</td>
                           <td>
-                            <span className="badge">{t.status}</span>
+                            <span className="badge">{t.status.replaceAll('_', ' ')}</span>
                           </td>
-                          <td>
+                          <td className="whitespace-nowrap tabular-nums">
                             {t.actualHours ?? 0}h
                             {t.estimatedHours != null ? ` / ${t.estimatedHours}h` : ''}
                           </td>
-                          <td>
+                          <td className="whitespace-nowrap">
                             <div
                               className="font-semibold tabular-nums"
                               style={{
                                 fontVariantNumeric: 'tabular-nums',
                                 color: running ? 'var(--accent)' : 'var(--text)',
-                                fontSize: running ? '1.15rem' : '0.95rem',
+                                fontSize: running ? '1.05rem' : '0.9rem',
                               }}
                             >
                               {formatHms(elapsed)}
@@ -752,35 +754,42 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                               {running ? 'Running…' : 'Stopped'}
                             </div>
                           </td>
-                          <td className="space-x-2">
+                          <td className="table-actions">
                             {canWrite || isEmployeeOnly ? (
-                              <>
+                              <div className="table-actions-row">
                                 <button
-                                  className="btn btn-ghost"
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
                                   onClick={() => openEdit(t)}
                                 >
                                   Edit
                                 </button>
                                 <button
-                                  className="btn btn-primary"
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
                                   onClick={() => startTimer(t.id)}
                                   disabled={Boolean(running) || isDone}
                                 >
                                   Start
                                 </button>
                                 <button
-                                  className="btn btn-ghost"
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
                                   onClick={() => stopTimer(t.id)}
                                   disabled={!running}
                                 >
                                   Stop
                                 </button>
                                 {!isDone ? (
-                                  <button className="btn btn-ghost" onClick={() => markDone(t)}>
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => markDone(t)}
+                                  >
                                     Done
                                   </button>
                                 ) : null}
-                              </>
+                              </div>
                             ) : (
                               <span className="text-xs text-[var(--text-muted)]">View only</span>
                             )}
