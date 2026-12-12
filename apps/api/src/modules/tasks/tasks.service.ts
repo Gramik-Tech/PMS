@@ -244,7 +244,17 @@ export class TasksService {
           status: 'ACTIVE',
           user: {
             isActive: true,
-            roles: { none: { role: { key: SystemRole.SUPER_ADMIN } } },
+            // Daily Employee Task Planning is for working staff only —
+            // exclude Super Admin and Project Managers (view-only portal).
+            roles: {
+              none: {
+                role: {
+                  key: {
+                    in: [SystemRole.SUPER_ADMIN, SystemRole.PROJECT_MANAGER],
+                  },
+                },
+              },
+            },
           },
           ...(selfOnly && user.employeeId ? { id: user.employeeId } : {}),
         },
@@ -507,7 +517,10 @@ export class TasksService {
       }
     }
 
+    const planningEmployeeIds = new Set(employees.map((e) => e.id));
+
     const items: PlanningItem[] = [...map.values()]
+      .filter((row) => planningEmployeeIds.has(row.employeeId))
       .map((row) => {
         const lockTimeSec = mergeOverlapSeconds(row.intervals);
         return {
