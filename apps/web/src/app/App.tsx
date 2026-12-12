@@ -72,7 +72,8 @@ function ScreenshotsRoute() {
 
 function PublicHome() {
   const { user, loading, homePath } = useAuth();
-  if (loading) return <AuthLoading />;
+  // Keep the approved Support Desk visible while auth resolves — no "Loading PMS…" flash.
+  if (loading) return <SupportLandingPage />;
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
   if (user) return <Navigate to={homePath} replace />;
   return <SupportLandingPage />;

@@ -678,6 +678,17 @@ textarea {
 }
 
 /* ── Support Desk public homepage ─────────────────────────────── */
+.sd-page,
+.gf-page,
+.login-page,
+.sd-page-sub {
+  /* Keep public surfaces on the original approved token set */
+  --shadow: 0 8px 24px rgba(6, 29, 43, 0.06);
+  --shadow-lg: 0 14px 40px rgba(6, 29, 43, 0.1);
+  --radius: 14px;
+  --radius-sm: 10px;
+}
+
 .sd-page {
   --sd-navy: #061d2b;
   --sd-teal: #003c40;
@@ -780,6 +791,7 @@ textarea {
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .sd-brand {
@@ -1259,6 +1271,29 @@ textarea {
   }
 }
 
+/* Laptop widths: keep nav + Tech Login on one row without clipping Help/FAQ */
+@media (max-width: 1099px) {
+  .sd-brand-title,
+  .sd-brand-divider {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .sd-nav-inner {
+    flex-wrap: nowrap;
+  }
+
+  .sd-nav-links {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .sd-tech-login {
+    flex-shrink: 0;
+  }
+}
+
 @media (max-width: 899px) {
   .sd-brand-title {
     display: none;
@@ -1610,12 +1645,17 @@ textarea {
 
 .otp-boxes {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: clamp(4px, 1.5vw, 8px);
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .otp-box {
-  width: 46px;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: 46px;
   height: 52px;
   border: 1.5px solid #d0d5dd;
   border-radius: 12px;
@@ -1832,9 +1872,20 @@ textarea {
     padding: 20px 16px;
   }
 
+  .otp-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .otp-boxes {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .otp-box {
-    width: 40px;
+    max-width: none;
     height: 46px;
+    font-size: 1.05rem;
   }
 
   .otp-timer-box {
@@ -1844,6 +1895,14 @@ textarea {
 
   .gf-main {
     margin-top: -40px;
+  }
+
+  .gf-hero-inner {
+    padding: 20px 16px 8px;
+  }
+
+  .gf-card-wrap > .otp-card {
+    max-width: 100%;
   }
 }
 
