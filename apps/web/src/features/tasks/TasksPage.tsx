@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
+import { TaskPlanningBoard, type PlanningResponse } from './TaskPlanningBoard';
 
 type TaskStatus =
   | 'NEW'
@@ -48,45 +49,6 @@ function toDateInput(iso?: string | null) {
 }
 
 type Project = { id: string; name: string };
-
-type PlanningItem = {
-  kind: 'TASK' | 'TICKET';
-  id: string;
-  title: string;
-  ticketNumber: string | null;
-  status: string;
-  priority: string;
-  project: string | null;
-  employeeId: string;
-  employeeName: string;
-  startDate: string | null;
-  dueDate: string | null;
-  lockTimeSec: number;
-  lockTimeHours: number;
-  lockTimeLabel: string;
-  isTimerActive: boolean;
-  timerStartedAt: string | null;
-};
-
-type PlanningResponse = {
-  generatedAt: string;
-  selfOnly: boolean;
-  lockedEmployeeId: string | null;
-  date: string;
-  range: { from: string; to: string; label: string };
-  summary: {
-    totalItems: number;
-    taskCount: number;
-    ticketCount: number;
-    totalLockSec: number;
-    totalLockLabel: string;
-    totalLockHours: number;
-    activeTimers: number;
-    employeeCount: number;
-  };
-  employees: { id: string; name: string; employeeCode: string }[];
-  items: PlanningItem[];
-};
 
 const columns: TaskStatus[] = [
   'NEW',
@@ -135,14 +97,6 @@ function liveElapsedSec(task: Task, nowMs: number) {
   const running = Math.max(0, Math.floor((nowMs - new Date(active.startedAt).getTime()) / 1000));
   const completedSec = Math.round((task.actualHours || 0) * 3600);
   return completedSec + base + running;
-}
-
-function liveLockSec(item: PlanningItem, nowMs: number, generatedAtMs?: number) {
-  if (!item.isTimerActive) return item.lockTimeSec;
-  const sinceGen = generatedAtMs
-    ? Math.max(0, Math.floor((nowMs - generatedAtMs) / 1000))
-    : 0;
-  return item.lockTimeSec + sinceGen;
 }
 
 export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
@@ -259,23 +213,6 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     for (const t of items) map[t.status]?.push(t);
     return map;
   }, [items]);
-
-  const generatedAtMs = planning ? new Date(planning.generatedAt).getTime() : undefined;
-
-  const empLockTotals = useMemo(() => {
-    if (!planning) return [] as { employeeId: string; name: string; sec: number }[];
-    const map = new Map<string, { employeeId: string; name: string; sec: number }>();
-    for (const row of planning.items) {
-      const cur = map.get(row.employeeId) || {
-        employeeId: row.employeeId,
-        name: row.employeeName,
-        sec: 0,
-      };
-      cur.sec += liveLockSec(row, now, generatedAtMs);
-      map.set(row.employeeId, cur);
-    }
-    return [...map.values()].sort((a, b) => b.sec - a.sec);
-  }, [planning, now, generatedAtMs]);
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -417,11 +354,6 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     }
   }
 
-  const totalLiveLock = useMemo(() => {
-    if (!planning) return 0;
-    return planning.items.reduce((s, i) => s + liveLockSec(i, now, generatedAtMs), 0);
-  }, [planning, now, generatedAtMs]);
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -430,16 +362,14 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
             {mode === 'mine'
               ? 'My Tasks'
               : view === 'planning'
-                ? isEmployeeOnly
-                  ? 'My Task Planning'
-                  : 'Task Planning'
+                ? 'Daily Employee Task Planning'
                 : 'Tasks'}
           </h1>
           <p className="text-[var(--text-muted)] mt-1">
             {mode === 'mine'
               ? 'Your assigned tasks — start/stop timer and mark Done when finished.'
               : view === 'planning'
-                ? 'Tickets and tasks with total lock time — default today, filter by employee or date.'
+                ? 'Employee-wise tasks, availability and work status for the selected day.'
                 : isEmployeeOnly
                   ? 'Create tasks, start/stop the timer, and mark Done when finished.'
                   : 'Workflow, assignment, and actual time tracking.'}
@@ -481,216 +411,28 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
       </div>
 
       {mode === 'all' && view === 'planning' ? (
-        <>
-          <div className="card p-3 space-y-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="text-xs text-[var(--text-muted)] space-y-1">
-                Date
-                <input
-                  type="date"
-                  className="input"
-                  value={planDate}
-                  onChange={(e) => setPlanDate(e.target.value || todayIst())}
-                />
-              </label>
-              {!planning?.selfOnly ? (
-                <label className="text-xs text-[var(--text-muted)] space-y-1">
-                  Employee
-                  <select
-                    className="input min-w-[200px]"
-                    value={planEmployeeId}
-                    onChange={(e) => setPlanEmployeeId(e.target.value)}
-                  >
-                    <option value="">All Employees</option>
-                    {(planning?.employees || []).map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <label className="text-xs text-[var(--text-muted)] space-y-1">
-                  Employee
-                  <input
-                    className="input min-w-[180px]"
-                    readOnly
-                    disabled
-                    value={
-                      planning?.employees[0]?.name ||
-                      user?.fullName ||
-                      'You'
-                    }
-                  />
-                </label>
-              )}
-              <button
-                className="btn btn-ghost"
-                onClick={() => setPlanDate(todayIst())}
-                type="button"
-              >
-                Today
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => loadPlanning().catch((e) => push(e.message))}
-                disabled={planLoading}
-                type="button"
-              >
-                {planLoading ? 'Loading…' : 'Refresh'}
-              </button>
-            </div>
-            <div className="text-xs text-[var(--text-muted)]">
-              Timezone Asia/Kolkata
-              {planDate === todayIst() ? ' · Default: Today' : ''}
-              {planning
-                ? ` · ${planning.summary.taskCount} tasks · ${planning.summary.ticketCount} tickets · ${planning.summary.activeTimers} live`
-                : ''}
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">Total lock time</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>
-                {formatHms(totalLiveLock)}
-              </div>
-            </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">Items</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums">
-                {planning?.summary.totalItems ?? 0}
-              </div>
-            </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">Tasks / Tickets</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums">
-                {planning?.summary.taskCount ?? 0}
-                <span className="text-[var(--text-muted)] text-base font-normal"> / </span>
-                {planning?.summary.ticketCount ?? 0}
-              </div>
-            </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">Employees</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums">
-                {planning?.summary.employeeCount ?? 0}
-              </div>
-            </div>
-          </div>
-
-          {!planEmployeeId && empLockTotals.length > 1 ? (
-            <div className="card p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">
-                Lock time by employee
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {empLockTotals.map((e) => (
-                  <button
-                    key={e.employeeId}
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setPlanEmployeeId(e.employeeId)}
-                    title="Filter to this employee"
-                  >
-                    {e.name}
-                    <span className="ml-2 tabular-nums font-semibold" style={{ color: 'var(--accent)' }}>
-                      {formatHms(e.sec)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          <div className="card table-card">
-            {!planning || planning.items.length === 0 ? (
-              <div className="empty-state">
-                <strong>{planLoading ? 'Loading…' : 'No items for this date'}</strong>
-                {planLoading
-                  ? null
-                  : 'Try another date, clear the employee filter, or create a task.'}
-              </div>
-            ) : (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Type</th>
-                    <th>Title</th>
-                    <th>Employee</th>
-                    <th>Status</th>
-                    <th>Start</th>
-                    <th>Due</th>
-                    <th>Project</th>
-                    <th>Lock time</th>
-                    <th>Timer</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {planning.items.map((row) => {
-                    const live = liveLockSec(row, now, generatedAtMs);
-                    return (
-                      <tr
-                        key={`${row.kind}:${row.id}:${row.employeeId}`}
-                        style={
-                          row.isTimerActive
-                            ? {
-                                background:
-                                  'color-mix(in srgb, var(--accent-soft) 70%, transparent)',
-                              }
-                            : undefined
-                        }
-                      >
-                        <td>
-                          <span className="badge">{row.kind === 'TICKET' ? 'Ticket' : 'Task'}</span>
-                          {row.ticketNumber ? (
-                            <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                              {row.ticketNumber}
-                            </div>
-                          ) : null}
-                        </td>
-                        <td>
-                          <div className="font-medium">{row.title}</div>
-                          <div className="text-xs text-[var(--text-muted)]">{row.priority}</div>
-                        </td>
-                        <td>{row.employeeName}</td>
-                        <td>
-                          <span className="badge">{row.status.replaceAll('_', ' ')}</span>
-                        </td>
-                        <td className="whitespace-nowrap">{formatTaskDate(row.startDate)}</td>
-                        <td className="whitespace-nowrap">{formatTaskDate(row.dueDate)}</td>
-                        <td>{row.project || '—'}</td>
-                        <td>
-                          <div
-                            className="font-semibold tabular-nums"
-                            style={{
-                              fontVariantNumeric: 'tabular-nums',
-                              color: row.isTimerActive ? 'var(--accent)' : 'var(--text)',
-                              fontSize: row.isTimerActive ? '1.1rem' : '0.95rem',
-                            }}
-                          >
-                            {formatHms(live)}
-                          </div>
-                          <div className="text-xs text-[var(--text-muted)]">
-                            {row.lockTimeHours}h on {planning.date}
-                          </div>
-                        </td>
-                        <td>
-                          {row.isTimerActive ? (
-                            <span className="badge" style={{ color: 'var(--accent)' }}>
-                              Locked busy
-                            </span>
-                          ) : (
-                            <span className="text-xs text-[var(--text-muted)]">Stopped</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </>
+        <TaskPlanningBoard
+          planning={planning}
+          loading={planLoading}
+          planDate={planDate}
+          onPlanDateChange={setPlanDate}
+          planEmployeeId={planEmployeeId}
+          onPlanEmployeeIdChange={setPlanEmployeeId}
+          onRefresh={() => void loadPlanning()}
+          now={now}
+          onEditTask={(taskId) => {
+            const existing = items.find((t) => t.id === taskId);
+            if (existing) {
+              openEdit(existing);
+              return;
+            }
+            api<Task>(`/it/tasks/${taskId}`)
+              .then((t) => openEdit(t))
+              .catch((err) =>
+                push(err instanceof Error ? err.message : 'Could not open task'),
+              );
+          }}
+        />
       ) : null}
 
       {mode === 'mine' || view !== 'planning' ? (
