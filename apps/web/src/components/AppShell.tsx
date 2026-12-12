@@ -1,24 +1,47 @@
-import { NavLink } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { BrandLogo } from './BrandLogo';
 import { ActiveWorkGuard } from './ActiveWorkGuard';
 import { CheckInPrompt } from '../features/kpis/CheckInPrompt';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 
-const adminLinks = [
-  { to: '/home', label: 'Dashboard', permission: 'tasks.read' },
-  { to: '/support-desk', label: 'All Tickets', permission: 'tickets.assign' },
-  { to: '/support-desk/assigned', label: 'My Assigned Tickets', permission: 'tickets.read' },
-  { to: '/employees', label: 'Employees', permission: 'employees.read' },
-  { to: '/project-managers', label: 'Project Managers', permission: 'employees.write' },
-  { to: '/projects', label: 'Projects', permission: 'projects.read' },
-  { to: '/tasks', label: 'Task Planning', permission: 'tasks.read' },
-  { to: '/my-tasks', label: 'My Tasks', permission: 'tasks.read' },
-  { to: '/kpis', label: 'KPI Management', permission: 'kpi.read' },
-  { to: '/monitoring', label: 'Monitoring', permission: 'monitoring.employees' },
-  { to: '/screenshots', label: 'Screenshots', permission: 'screenshots.read' },
-  { to: '/devices', label: 'Devices', permission: 'devices.read' },
-  { to: '/reports', label: 'Reports', permission: 'monitoring.reports' },
+type NavItem = {
+  to: string;
+  label: string;
+  permission: string;
+  group: 'overview' | 'work' | 'people' | 'support' | 'insights' | 'system';
+};
+
+const adminLinks: NavItem[] = [
+  { to: '/home', label: 'Dashboard', permission: 'tasks.read', group: 'overview' },
+  { to: '/projects', label: 'Projects', permission: 'projects.read', group: 'work' },
+  { to: '/tasks', label: 'Task Planning', permission: 'tasks.read', group: 'work' },
+  { to: '/my-tasks', label: 'My Tasks', permission: 'tasks.read', group: 'work' },
+  { to: '/employees', label: 'Employees', permission: 'employees.read', group: 'people' },
+  {
+    to: '/project-managers',
+    label: 'Project Managers',
+    permission: 'employees.write',
+    group: 'people',
+  },
+  { to: '/support-desk', label: 'All Tickets', permission: 'tickets.assign', group: 'support' },
+  {
+    to: '/support-desk/assigned',
+    label: 'My Assigned Tickets',
+    permission: 'tickets.read',
+    group: 'support',
+  },
+  { to: '/kpis', label: 'KPI Management', permission: 'kpi.read', group: 'insights' },
+  { to: '/reports', label: 'Reports', permission: 'monitoring.reports', group: 'insights' },
+  {
+    to: '/monitoring',
+    label: 'Monitoring',
+    permission: 'monitoring.employees',
+    group: 'system',
+  },
+  { to: '/screenshots', label: 'Screenshots', permission: 'screenshots.read', group: 'system' },
+  { to: '/devices', label: 'Devices', permission: 'devices.read', group: 'system' },
 ];
 
 /** Project Manager portal: these menus only, all view-only. */
@@ -29,6 +52,24 @@ const projectManagerPaths = new Set([
   '/employees',
   '/tasks',
 ]);
+
+const GROUP_LABELS: Record<NavItem['group'], string> = {
+  overview: 'Overview',
+  work: 'Work',
+  people: 'People',
+  support: 'Support',
+  insights: 'Insights',
+  system: 'System',
+};
+
+const GROUP_ORDER: NavItem['group'][] = [
+  'overview',
+  'work',
+  'people',
+  'support',
+  'insights',
+  'system',
+];
 
 const icons: Record<string, string> = {
   Dashboard: 'M4 13h7V4H4v9zm9 7h7V4h-7v16zM4 20h7v-5H4v5z',
@@ -45,44 +86,130 @@ const icons: Record<string, string> = {
   'KPI Management': 'M5 19V9m5 10V5m5 14v-7m5 7V8',
   'Project Managers': 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 8a7 7 0 0 1 14 0M17 8h4M19 6v4',
   'My Activity': 'M4 12h3l2-5 4 10 2-5h5',
-  'All Tickets': 'M4 9.5V6.8A1.8 1.8 0 0 1 5.8 5h12.4A1.8 1.8 0 0 1 20 6.8v2.7a2 2 0 0 0 0 3.8v2.7a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 16v-2.7a2 2 0 0 0 0-3.8Z',
-  'My Assigned Tickets': 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  'All Tickets':
+    'M4 9.5V6.8A1.8 1.8 0 0 1 5.8 5h12.4A1.8 1.8 0 0 1 20 6.8v2.7a2 2 0 0 0 0 3.8v2.7a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 16v-2.7a2 2 0 0 0 0-3.8Z',
+  'My Assigned Tickets':
+    'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
 };
 
 function NavIcon({ name }: { name: string }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+    <span className="nav-icon-wrap">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d={icons[name] || icons.Dashboard}
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+function ThemeIcon({ theme }: { theme: 'light' | 'dark' }) {
+  if (theme === 'light') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d="M21 14.5A7.5 7.5 0 1 1 9.5 3 6 6 0 0 0 21 14.5z"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
       <path
-        d={icons[name] || icons.Dashboard}
+        d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
         stroke="currentColor"
         strokeWidth="1.8"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
     </svg>
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, logout, hasPermission, primaryRole, isEmployeeOnly, isProjectManager } = useAuth();
-  const { theme, toggle } = useTheme();
+function MenuIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      {open ? (
+        <path
+          d="M6 6l12 12M18 6L6 18"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
+      ) : (
+        <path
+          d="M4 7h16M4 12h16M4 17h16"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
 
-  const links = [
-    ...adminLinks.filter((l) => {
-      // Project Manager: only Dashboard, Projects, All Tickets, Employees, Task Planning.
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { user, logout, hasPermission, primaryRole, isEmployeeOnly, isProjectManager } =
+    useAuth();
+  const { theme, toggle } = useTheme();
+  const location = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
+
+  const links = useMemo(() => {
+    const filtered = adminLinks.filter((l) => {
       if (isProjectManager) {
         if (!projectManagerPaths.has(l.to)) return false;
-        // All Tickets is tickets.assign for admins; PMs use tickets.read (view-only).
         if (l.to === '/support-desk') return hasPermission('tickets.read');
         return hasPermission(l.permission);
       }
-      // Employees: same workforce dashboard; hide admin-only All Tickets.
       if (isEmployeeOnly && l.to === '/support-desk') return false;
-      // Employees still get personal KPIs under KPI Management when permitted.
       return hasPermission(l.permission);
-    }),
-    ...(isEmployeeOnly ? [{ to: '/activity', label: 'My Activity' }] : []),
-  ];
+    });
+
+    const withActivity = isEmployeeOnly
+      ? [
+          ...filtered,
+          {
+            to: '/activity',
+            label: 'My Activity',
+            permission: 'tasks.read',
+            group: 'insights' as const,
+          },
+        ]
+      : filtered;
+
+    return withActivity;
+  }, [hasPermission, isEmployeeOnly, isProjectManager]);
+
+  const grouped = useMemo(() => {
+    return GROUP_ORDER.map((group) => ({
+      group,
+      label: GROUP_LABELS[group],
+      items: links.filter((l) => l.group === group),
+    })).filter((g) => g.items.length > 0);
+  }, [links]);
 
   const initials = (user?.fullName || 'U')
     .split(' ')
@@ -99,62 +226,127 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ? 'Super Admin'
         : 'Admin Console';
 
+  const footerCopy = isEmployeeOnly
+    ? 'Tasks, projects, and your activity on the web.'
+    : isProjectManager
+      ? 'View-only access to dashboard, projects, tickets, employees, and planning.'
+      : 'Enterprise console for workforce, projects, and performance.';
+
+  function renderNav(onNavigate?: () => void) {
+    return (
+      <nav className="shell-nav flex flex-col gap-0.5 overflow-y-auto pr-0.5" aria-label="Main">
+        {grouped.map((g) => (
+          <div key={g.group} className="shell-nav-group">
+            <div className="shell-nav-label">{g.label}</div>
+            {g.items.map((link) => (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                end={link.to === '/home'}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  `rounded-[10px] px-2.5 py-2 text-[13px] font-medium transition flex items-center gap-2.5 ${
+                    isActive ? 'active-link' : ''
+                  }`
+                }
+              >
+                <NavIcon name={link.label} />
+                <span className="truncate">{link.label}</span>
+              </NavLink>
+            ))}
+          </div>
+        ))}
+      </nav>
+    );
+  }
+
   return (
-    <div className="app-shell min-h-screen lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="app-sidebar px-3 py-4 lg:sticky lg:top-0 lg:h-screen flex flex-col gap-4">
-        <div className="px-2">
+    <div className="app-shell min-h-screen lg:grid lg:grid-cols-[var(--sidebar-width)_1fr]">
+      {/* Desktop sidebar */}
+      <aside className="app-sidebar hidden lg:flex px-3 py-4 sticky top-0 h-screen flex-col gap-4">
+        <div className="px-2 shrink-0">
           <BrandLogo onDark />
           <div className="shell-portal-badge">{portalLabel}</div>
         </div>
-        <nav className="shell-nav flex flex-col gap-1">
-          {links.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              end={link.to === '/home'}
-              className={({ isActive }) =>
-                `rounded-[10px] px-3 py-2.5 text-[13px] font-medium transition flex items-center gap-2.5 ${
-                  isActive ? 'active-link' : ''
-                }`
-              }
-            >
-              <NavIcon name={link.label} />
-              {link.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="mt-auto hidden lg:block px-2 text-[11px] leading-relaxed text-[var(--sidebar-muted)]">
-          {isEmployeeOnly
-            ? 'Tasks, projects, and your activity on the web. Desktop agent is optional for monitoring.'
-            : isProjectManager
-              ? 'View-only: Dashboard, Projects, All Tickets, Employees, and Task Planning.'
-              : 'Admin console for employees, projects, tasks, and KPIs.'}
+        {renderNav()}
+        <div className="mt-auto px-2 pt-2 text-[11px] leading-relaxed text-[var(--sidebar-muted)] border-t border-[var(--sidebar-border)]">
+          <div className="pt-3">{footerCopy}</div>
         </div>
       </aside>
 
-      <div className="min-w-0 app-main">
-        <header className="app-header sticky top-0 z-10 px-4 lg:px-6 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Mobile drawer */}
+      {mobileOpen ? (
+        <button
+          type="button"
+          className="shell-mobile-backdrop lg:hidden"
+          aria-label="Close menu"
+          onClick={() => setMobileOpen(false)}
+        />
+      ) : null}
+      <aside
+        className={`app-sidebar shell-mobile-drawer lg:hidden flex flex-col gap-4 px-3 py-4 ${
+          mobileOpen ? 'is-open' : ''
+        }`}
+        aria-hidden={!mobileOpen}
+      >
+        <div className="px-2 flex items-start justify-between gap-2">
+          <div>
+            <BrandLogo onDark />
+            <div className="shell-portal-badge">{portalLabel}</div>
+          </div>
+          <button
+            type="button"
+            className="header-icon-btn !bg-transparent !border-[var(--sidebar-border)] !text-white"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation"
+          >
+            <MenuIcon open />
+          </button>
+        </div>
+        {renderNav(() => setMobileOpen(false))}
+      </aside>
+
+      <div className="min-w-0 app-main flex flex-col">
+        <header className="app-header sticky top-0 z-30 px-3 sm:px-4 lg:px-6 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              className="header-icon-btn lg:hidden shrink-0"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+            >
+              <MenuIcon open={false} />
+            </button>
             <div className="user-avatar h-9 w-9 rounded-xl grid place-items-center text-xs font-bold shrink-0">
               {initials}
             </div>
             <div className="min-w-0">
-              <div className="font-semibold truncate tracking-tight">{user?.fullName}</div>
-              <div className="text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              <div className="font-semibold truncate tracking-tight text-[0.92rem]">
+                {user?.fullName}
+              </div>
+              <div className="text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)] truncate">
                 {primaryRole.replaceAll('_', ' ')}
               </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button className="btn btn-ghost btn-sm" onClick={toggle} type="button">
-              {theme === 'light' ? 'Dark' : 'Light'}
+            <button
+              className="header-icon-btn"
+              onClick={toggle}
+              type="button"
+              aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+              title={theme === 'light' ? 'Dark mode' : 'Light mode'}
+            >
+              <ThemeIcon theme={theme} />
             </button>
             <button className="btn btn-ghost btn-sm" onClick={() => void logout()} type="button">
               Logout
             </button>
           </div>
         </header>
-        <main className="p-4 lg:p-6">{children}</main>
+        <main className="p-3 sm:p-4 lg:p-6 flex-1">
+          <div className="app-main-inner">{children}</div>
+        </main>
         <CheckInPrompt />
         <ActiveWorkGuard />
       </div>

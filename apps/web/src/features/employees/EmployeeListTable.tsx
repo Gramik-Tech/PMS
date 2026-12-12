@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { EmptyState } from '../../components/ui';
 import type { AvailabilityKind, EmployeeDashboardRow } from './employeeTypes';
 import {
   formatDurationSec,
@@ -110,10 +111,10 @@ export function EmployeeListTable({
   return (
     <div className="card table-card emp-table-card">
       {pageRows.length === 0 ? (
-        <div className="empty-state">
-          <strong>No employees match these filters</strong>
-          Try resetting filters or changing the date range.
-        </div>
+        <EmptyState
+          title="No employees match these filters"
+          description="Try resetting filters or changing the date range."
+        />
       ) : (
         <div className="overflow-x-auto">
           <table className="table emp-table">

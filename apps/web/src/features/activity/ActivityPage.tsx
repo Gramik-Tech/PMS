@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, API_BASE } from '../../lib/api';
 import { useToast } from '../../lib/toast';
+import { PageHeader, EmptyState, PageLoading, SectionCard } from '../../components/ui';
 
 type ActivityResponse = {
   date: string;
@@ -114,27 +115,25 @@ export function ActivityPage() {
   }, [date, push]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">My Activity</h1>
-          <p className="text-[var(--text-muted)] mt-1">
-            Daily tracked hours, idle time, activity %, and your screenshots.
-          </p>
-        </div>
-        <label className="space-y-1">
-          <span className="text-sm text-[var(--text-muted)]">Date</span>
-          <input
-            className="input"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </label>
-      </div>
+    <div className="page-stack">
+      <PageHeader
+        title="My Activity"
+        description="Daily tracked hours, idle time, activity %, and your screenshots."
+        actions={
+          <label className="space-y-1">
+            <span className="text-sm text-[var(--text-muted)]">Date</span>
+            <input
+              className="input"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+        }
+      />
 
       {loading && !data ? (
-        <div className="text-[var(--text-muted)]">Loading activity…</div>
+        <PageLoading label="Loading activity…" />
       ) : data ? (
         <>
           <div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-3">
@@ -169,15 +168,16 @@ export function ActivityPage() {
             />
           </div>
 
-          <div className="card p-4">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <h2 className="font-semibold">Activity mix</h2>
+          <SectionCard
+            title="Activity mix"
+            actions={
               <span className="text-sm text-[var(--text-muted)]">
                 {data.activeSeconds + data.idleSeconds > 0
                   ? `${data.activityPercent}% active`
                   : 'No agent samples yet'}
               </span>
-            </div>
+            }
+          >
             {data.activeSeconds + data.idleSeconds > 0 ? (
               <>
                 <div className="h-3 rounded-full bg-[var(--border)] overflow-hidden flex">
@@ -209,17 +209,15 @@ export function ActivityPage() {
                 Idle ka matlab system band nahi — input nahi milna.
               </p>
             )}
-          </div>
+          </SectionCard>
 
-          <div className="card table-card">
-            <div className="px-4 py-3 border-b border-[var(--border)] font-semibold">
-              Task timer sessions
-            </div>
+          <SectionCard title="Task timer sessions" flush>
             {data.sessions.length === 0 ? (
-              <div className="empty-state">
-                <strong>No timer sessions on this date</strong>
-                Start a task timer to record sessions.
-              </div>
+              <EmptyState
+                title="No timer sessions on this date"
+                description="Start a task timer to record sessions."
+                compact
+              />
             ) : (
               <table className="table">
                 <thead>
@@ -248,15 +246,17 @@ export function ActivityPage() {
                 </tbody>
               </table>
             )}
-          </div>
+          </SectionCard>
 
-          <div>
-            <h2 className="font-semibold mb-3">Screenshots</h2>
+          <SectionCard title="Screenshots">
             <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
               {data.screenshots.length === 0 ? (
-                <div className="card empty-state md:col-span-2 xl:col-span-3">
-                  <strong>No screenshots for this date</strong>
-                  Captures from this day will appear here.
+                <div className="md:col-span-2 xl:col-span-3">
+                  <EmptyState
+                    title="No screenshots for this date"
+                    description="Captures from this day will appear here."
+                    compact
+                  />
                 </div>
               ) : (
                 data.screenshots.map((s) => (
@@ -284,7 +284,7 @@ export function ActivityPage() {
                 ))
               )}
             </div>
-          </div>
+          </SectionCard>
         </>
       ) : null}
     </div>

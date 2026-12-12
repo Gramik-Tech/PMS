@@ -27,15 +27,32 @@ export function DashboardFilterBar({
   );
 
   return (
-    <div className="card p-3 space-y-3">
+    <div className="card p-3.5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-[var(--text-muted)]">
-          Timezone Asia/Kolkata
-          {filters.preset === 'today' ? ' · Default: Today' : ''}
-          {selfOnly ? ' · Showing your performance only' : ''}
-          {lastUpdated ? ` · Last updated ${new Date(lastUpdated).toLocaleTimeString('en-IN')}` : ''}
+        <div className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-semibold text-[var(--text)]">Filters</span>
+          <span aria-hidden>·</span>
+          <span>Timezone Asia/Kolkata</span>
+          {filters.preset === 'today' ? (
+            <>
+              <span aria-hidden>·</span>
+              <span>Default: Today</span>
+            </>
+          ) : null}
+          {selfOnly ? (
+            <>
+              <span aria-hidden>·</span>
+              <span>Your performance only</span>
+            </>
+          ) : null}
+          {lastUpdated ? (
+            <>
+              <span aria-hidden>·</span>
+              <span>Updated {new Date(lastUpdated).toLocaleTimeString('en-IN')}</span>
+            </>
+          ) : null}
         </div>
-        <button className="btn btn-ghost" onClick={onRefresh} disabled={loading}>
+        <button className="btn btn-ghost btn-sm" onClick={onRefresh} disabled={loading}>
           Refresh
         </button>
       </div>

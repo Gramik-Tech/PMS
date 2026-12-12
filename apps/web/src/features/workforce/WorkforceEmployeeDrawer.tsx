@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageLoading } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatDurationSec, formatHoursHm, initials } from '../employees/employeeUtils';
 import {
@@ -85,27 +86,32 @@ export function WorkforceEmployeeDrawer({
   return (
     <div className="wf-drawer-overlay" onClick={onClose}>
       <aside className="wf-drawer" onClick={(e) => e.stopPropagation()}>
-        <div className="wf-drawer-head">
-          <div className="wf-drawer-identity">
-            <div className="wf-avatar lg">{initials(employee.fullName)}</div>
-            <div className="min-w-0">
-              <div className="wf-drawer-name">{employee.fullName}</div>
-              <div className="wf-drawer-meta">
+        <div className="wf-drawer-head gap-4 pb-4">
+          <div className="wf-drawer-identity gap-3.5 min-w-0 flex-1">
+            <div className="wf-avatar lg shrink-0">{initials(employee.fullName)}</div>
+            <div className="min-w-0 space-y-1.5">
+              <div className="wf-drawer-name leading-tight">{employee.fullName}</div>
+              <div className="wf-drawer-meta flex-wrap gap-x-2 gap-y-1">
                 <span
                   className="wf-status-pill"
                   style={{ background: `color-mix(in srgb, ${color} 18%, white)`, color }}
                 >
                   {availabilityLabel}
                 </span>
-                <span>{employee.employeeCode}</span>
+                <span className="text-[var(--text-muted)]">{employee.employeeCode}</span>
                 <span>{employee.designation || '—'}</span>
               </div>
-              <div className="text-xs text-[var(--text-muted)] mt-1 truncate">
+              <div className="text-xs text-[var(--text-muted)] truncate">
                 {employee.email} · {employee.locationLabel}
               </div>
             </div>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm shrink-0"
+            onClick={onClose}
+            aria-label="Close employee details"
+          >
             Close
           </button>
         </div>
@@ -131,9 +137,9 @@ export function WorkforceEmployeeDrawer({
           ))}
         </div>
 
-        <div className="wf-drawer-body">
+        <div className="wf-drawer-body pt-1">
           {loading ? (
-            <div className="text-[var(--text-muted)] p-4">Loading details…</div>
+            <PageLoading label="Loading employee details…" />
           ) : error ? (
             <div className="text-[var(--danger)] p-4">{error}</div>
           ) : availability === 'ON_LEAVE' && tab === 'overview' ? (

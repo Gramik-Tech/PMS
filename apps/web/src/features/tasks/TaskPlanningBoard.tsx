@@ -1,5 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  EmptyState,
+  PageLoading,
+  SectionCard,
+  SegmentedControl,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
@@ -485,7 +491,11 @@ export function TaskPlanningBoard({
 
   return (
     <div className="plan-board space-y-4">
-      <div className="card p-3 space-y-3">
+      <SectionCard
+        title="Filters"
+        description="Asia/Kolkata · pick a date and narrow by location, department, or availability."
+        bodyClassName="space-y-3"
+      >
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-xs text-[var(--text-muted)] space-y-1">
             Date
@@ -576,11 +586,10 @@ export function TaskPlanningBoard({
             Reset Filters
           </button>
         </div>
-        <div className="text-xs text-[var(--text-muted)]">
-          Timezone Asia/Kolkata
-          {planDate === todayIst() ? ' · Today' : ` · ${planDate}`}
-        </div>
-      </div>
+        <p className="text-xs text-[var(--text-muted)] m-0">
+          {planDate === todayIst() ? 'Viewing today' : `Viewing ${planDate}`}
+        </p>
+      </SectionCard>
 
       <div className="plan-summary-grid">
         <button type="button" className="plan-summary plan-summary-mint" onClick={() => clickSummary('ALL')}>
@@ -618,30 +627,29 @@ export function TaskPlanningBoard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1">
-          <button
-            type="button"
-            className={`btn btn-sm ${tab === 'employees' ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setTab('employees')}
-          >
-            Employee Wise ({sortedCards.length})
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${tab === 'tasks' ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setTab('tasks')}
-          >
-            Assigned Tasks (
-            {sortedCards.reduce((s, c) => s + c.taskCount, 0)})
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${tab === 'tickets' ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setTab('tickets')}
-          >
-            Tickets ({summary.totalTickets})
-          </button>
-        </div>
+        <SegmentedControl
+          aria-label="Planning data view"
+          size="sm"
+          value={tab}
+          onChange={setTab}
+          options={[
+            {
+              value: 'employees',
+              label: 'Employee wise',
+              count: sortedCards.length,
+            },
+            {
+              value: 'tasks',
+              label: 'Assigned tasks',
+              count: sortedCards.reduce((s, c) => s + c.taskCount, 0),
+            },
+            {
+              value: 'tickets',
+              label: 'Tickets',
+              count: summary.totalTickets,
+            },
+          ]}
+        />
         <div className="flex flex-wrap gap-2 items-center">
           <select
             className="input"
@@ -666,16 +674,19 @@ export function TaskPlanningBoard({
       </div>
 
       {loading && !planning ? (
-        <div className="empty-state">
-          <strong>Loading planning…</strong>
-        </div>
+        <PageLoading label="Loading task planning…" />
       ) : tab === 'employees' ? (
         <div className="space-y-3">
           {sortedCards.length === 0 ? (
-            <div className="empty-state">
-              <strong>No employees match filters</strong>
-              Try clearing filters or picking another date.
-            </div>
+            <EmptyState
+              title="No employees match filters"
+              description="Try clearing filters or picking another date."
+              action={
+                <button type="button" className="btn btn-ghost btn-sm" onClick={resetFilters}>
+                  Reset filters
+                </button>
+              }
+            />
           ) : (
             sortedCards.map((card) => {
               const open = expanded.has(card.id);
@@ -779,7 +790,7 @@ export function TaskPlanningBoard({
                   {open ? (
                     <div className="plan-emp-body">
                       {card.items.length === 0 ? (
-                        <div className="plan-empty-row">
+                        <div className="plan-empty-row text-sm text-[var(--text-muted)] px-3 py-4">
                           No tasks or tickets assigned for the selected date.
                         </div>
                       ) : (
@@ -886,9 +897,10 @@ export function TaskPlanningBoard({
       ) : (
         <div className="card table-card">
           {filteredFlatItems.length === 0 ? (
-            <div className="empty-state">
-              <strong>No {tab === 'tickets' ? 'tickets' : 'tasks'} for this date</strong>
-            </div>
+            <EmptyState
+              compact
+              title={`No ${tab === 'tickets' ? 'tickets' : 'tasks'} for this date`}
+            />
           ) : (
             <table className="table plan-table">
               <thead>
@@ -942,9 +954,9 @@ export function TaskPlanningBoard({
 
       {leaveModal ? (
         <div className="tk-drawer-overlay" onClick={() => setLeaveModal(null)}>
-          <div className="plan-modal" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-semibold text-lg">Mark On Leave</h3>
-            <p className="text-sm text-[var(--text-muted)] mt-1">
+          <div className="plan-modal card" onClick={(e) => e.stopPropagation()}>
+            <h3 className="section-card-title text-lg">Mark On Leave</h3>
+            <p className="section-card-desc mt-1">
               {leaveModal.name} · {planDate}
             </p>
             {leaveModal.hasWork ? (
@@ -999,9 +1011,9 @@ export function TaskPlanningBoard({
 
       {assignModal ? (
         <div className="tk-drawer-overlay" onClick={() => setAssignModal(null)}>
-          <div className="plan-modal" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-semibold text-lg">Assign Task</h3>
-            <p className="text-sm text-[var(--text-muted)] mt-1">To {assignModal.name}</p>
+          <div className="plan-modal card" onClick={(e) => e.stopPropagation()}>
+            <h3 className="section-card-title text-lg">Assign Task</h3>
+            <p className="section-card-desc mt-1">To {assignModal.name}</p>
             <form onSubmit={(e) => void submitAssign(e)} className="space-y-3 mt-3">
               <label className="tk-field">
                 <span>Title</span>

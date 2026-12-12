@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { API_BASE, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
+import { PageHeader, SegmentedControl } from '../../components/ui';
 import { DashboardFilterBar } from './DashboardFilterBar';
 import { EmployeeDetailDrawer } from './EmployeeDetailDrawer';
 import { KpiManagementPanels } from './KpiManagementPanels';
@@ -264,42 +265,36 @@ export function KpisPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">
-            {isEmployeeOnly ? 'My Performance Dashboard' : 'KPI Management Dashboard'}
-          </h1>
-          <p className="text-[var(--text-muted)] mt-1">
-            {isEmployeeOnly
-              ? 'Track your tasks, working hours, tickets, and KPI progress for the selected date range.'
-              : 'Track employee performance, tasks, working hours, and ticket resolution — by location and employee.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button className="btn btn-ghost" onClick={() => void downloadExport('employees', 'xlsx')}>
-            Export Excel
-          </button>
-          <button className="btn btn-ghost" onClick={() => void downloadExport('employees', 'csv')}>
-            Export CSV
-          </button>
-          <button className="btn btn-ghost" onClick={() => void downloadExport('dashboard', 'pdf')}>
-            Export PDF
-          </button>
-        </div>
-      </div>
+    <div className="page-stack">
+      <PageHeader
+        title={isEmployeeOnly ? 'My Performance Dashboard' : 'KPI Management Dashboard'}
+        description={
+          isEmployeeOnly
+            ? 'Track your tasks, working hours, tickets, and KPI progress for the selected date range.'
+            : 'Track employee performance, tasks, working hours, and ticket resolution — by location and employee.'
+        }
+        actions={
+          <>
+            <button className="btn btn-ghost" onClick={() => void downloadExport('employees', 'xlsx')}>
+              Export Excel
+            </button>
+            <button className="btn btn-ghost" onClick={() => void downloadExport('employees', 'csv')}>
+              Export CSV
+            </button>
+            <button className="btn btn-ghost" onClick={() => void downloadExport('dashboard', 'pdf')}>
+              Export PDF
+            </button>
+          </>
+        }
+      />
 
-      <div className="flex flex-wrap gap-2">
-        {visibleTabs.map((item) => (
-          <button
-            key={item}
-            className={`btn chip ${tab === item ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setTab(item)}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        aria-label="KPI sections"
+        size="sm"
+        value={tab}
+        onChange={setTab}
+        options={visibleTabs.map((item) => ({ value: item, label: item }))}
+      />
 
       {!['KPIs', 'Library', 'Check-ins'].includes(tab) ? (
         <DashboardFilterBar
@@ -408,7 +403,7 @@ export function KpisPage() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={17} className="text-center text-[var(--text-muted)] py-8">
+                    <td colSpan={17} className="tk-empty">
                       No employees found for these filters.
                     </td>
                   </tr>
@@ -540,7 +535,7 @@ export function KpisPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={11} className="text-center text-[var(--text-muted)] py-8">
+                  <td colSpan={11} className="tk-empty">
                     No tasks for this period.
                   </td>
                 </tr>
@@ -595,7 +590,7 @@ export function KpisPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={11} className="text-center text-[var(--text-muted)] py-8">
+                  <td colSpan={11} className="tk-empty">
                     No tickets for this period.
                   </td>
                 </tr>

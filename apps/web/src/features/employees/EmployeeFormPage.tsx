@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { PageHeader, PageLoading, SectionCard } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
@@ -165,25 +166,29 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
   }
 
   return (
-    <div className="space-y-5 max-w-4xl">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">{mode === 'create' ? 'Add Employee' : 'Edit Employee'}</h1>
-          <p className="text-[var(--text-muted)] mt-1">
-            {mode === 'create'
-              ? 'Create a workforce profile using supported employee fields only.'
-              : 'Update authorized fields. Task, ticket, timer, and login history stay intact.'}
-          </p>
-        </div>
-        <Link className="btn btn-ghost" to="/employees">
-          Back to list
-        </Link>
-      </div>
+    <div className="page-stack max-w-4xl">
+      <PageHeader
+        title={mode === 'create' ? 'Add Employee' : 'Edit Employee'}
+        description={
+          mode === 'create'
+            ? 'Create a workforce profile using supported employee fields only.'
+            : 'Update authorized fields. Task, ticket, timer, and login history stay intact.'
+        }
+        actions={
+          <Link className="btn btn-ghost" to="/employees">
+            Back to list
+          </Link>
+        }
+      />
 
       {loading ? (
-        <div className="card p-6 text-[var(--text-muted)]">Loading employee…</div>
+        <PageLoading label="Loading employee…" />
       ) : (
-        <form onSubmit={onSubmit} className="card p-5 grid md:grid-cols-2 gap-4">
+        <SectionCard
+          title={mode === 'create' ? 'Employee profile' : 'Update profile'}
+          description="Fields marked required must be filled before save."
+        >
+        <form onSubmit={onSubmit} className="grid md:grid-cols-2 gap-4">
           <label className="space-y-1">
             <span className="text-sm">Employee Name</span>
             <input
@@ -345,6 +350,7 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
             </Link>
           </div>
         </form>
+        </SectionCard>
       )}
     </div>
   );

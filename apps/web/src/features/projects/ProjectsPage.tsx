@@ -1,4 +1,10 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import {
+  EmptyState,
+  PageHeader,
+  SkeletonCards,
+  SectionCard,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
@@ -54,6 +60,7 @@ export function ProjectsPage() {
     memberIds: [] as string[],
   });
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
   const canWrite = hasPermission('projects.write') && !isEmployeeOnly && !isProjectManager;
 
   const projectStatuses = ['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;
@@ -71,7 +78,10 @@ export function ProjectsPage() {
   }
 
   useEffect(() => {
-    load().catch((e) => push(e.message));
+    setLoading(true);
+    load()
+      .catch((e) => push(e.message))
+      .finally(() => setLoading(false));
   }, [push]);
 
   useEffect(() => {
@@ -156,22 +166,21 @@ export function ProjectsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="page-title">
-          {isEmployeeOnly ? 'My Projects' : 'Projects'}
-        </h1>
-        <p className="text-[var(--text-muted)] mt-1">
-          {isProjectManager
+    <div className="page-stack">
+      <PageHeader
+        title={isEmployeeOnly ? 'My Projects' : 'Projects'}
+        description={
+          isProjectManager
             ? 'All projects — view only, no changes.'
             : isEmployeeOnly
               ? 'Only projects assigned to you are listed here.'
-              : 'Create projects and assign a Project Manager + members.'}
-        </p>
-      </div>
+              : 'Create projects and assign a Project Manager + members.'
+        }
+      />
 
       {canWrite ? (
-        <form onSubmit={onCreate} className="card p-4 space-y-3">
+        <SectionCard title="Create project">
+        <form onSubmit={onCreate} className="space-y-3">
           <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
             <input
               className="input"
@@ -198,7 +207,9 @@ export function ProjectsPage() {
                 </option>
               ))}
             </select>
-            <button className="btn btn-primary">Create project</button>
+            <button type="submit" className="btn btn-primary">
+              Create project
+            </button>
           </div>
           {employees.length > 0 ? (
             <div>
@@ -230,48 +241,69 @@ export function ProjectsPage() {
             </p>
           )}
         </form>
+        </SectionCard>
       ) : null}
 
-      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
-        {items.length === 0 ? (
-          <div className="card empty-state md:col-span-2 xl:col-span-3">
-            <strong>
-              {isEmployeeOnly ? 'No projects assigned to you yet' : 'No projects yet'}
-            </strong>
-            {isEmployeeOnly
-              ? 'Assigned projects will show up here.'
-              : isProjectManager
-                ? 'Projects created by admins will appear here.'
-                : 'Create a project to start assigning managers and members.'}
+      {loading && items.length === 0 ? (
+        <SkeletonCards count={6} />
+      ) : (
+      <div className="card-grid">
+        {!loading && items.length === 0 ? (
+          <div className="md:col-span-2 xl:col-span-3">
+            <EmptyState
+              title={isEmployeeOnly ? 'No projects assigned to you yet' : 'No projects yet'}
+              description={
+                isEmployeeOnly
+                  ? 'Assigned projects will show up here.'
+                  : isProjectManager
+                    ? 'Projects created by admins will appear here.'
+                    : 'Create a project to start assigning managers and members.'
+              }
+            />
           </div>
         ) : (
           items.map((p) => (
-            <div key={p.id} className="card p-4 space-y-2">
+            <div key={p.id} className="card project-card">
               <div className="flex items-start justify-between gap-2">
-                <h2 className="font-semibold text-lg">{p.name}</h2>
-                <span className="badge">{p.status}</span>
+                <h2 className="project-card-title">{p.name}</h2>
+                <span className="badge">{p.status.replaceAll('_', ' ')}</span>
               </div>
-              <p className="text-sm text-[var(--text-muted)] min-h-10">
+              <p className="text-sm text-[var(--text-muted)] line-clamp-2 min-h-[2.5rem]">
                 {p.description || 'No description'}
               </p>
-              <div className="text-sm">
-                Status: <span className="font-semibold">{p.status}</span>
+              <div className="project-card-meta">
+                <span className="badge">{p.priority}</span>
+                <span className="text-xs text-[var(--text-muted)]">
+                  {p._count?.tasks ?? 0} tasks
+                </span>
               </div>
-              <div className="text-sm">Priority: {p.priority}</div>
-              <div className="text-sm">Progress: {p.progress || 0}%</div>
-              <div className="text-sm">Manager: {p.manager?.user.fullName || 'Unassigned'}</div>
-              <div className="text-sm">Tasks: {p._count?.tasks ?? 0}</div>
-              <div className="text-sm">
+              <div className="text-sm text-[var(--text-muted)]">
+                Manager:{' '}
+                <span className="text-[var(--text)] font-medium">
+                  {p.manager?.user.fullName || 'Unassigned'}
+                </span>
+              </div>
+              <div className="text-sm text-[var(--text-muted)]">
                 Members:{' '}
-                {(p.members || []).length
-                  ? (p.members || []).map((m) => m.employee.user.fullName).join(', ')
-                  : 'None'}
+                <span className="text-[var(--text)]">
+                  {(p.members || []).length
+                    ? (p.members || []).map((m) => m.employee.user.fullName).join(', ')
+                    : 'None'}
+                </span>
               </div>
-              <div className="h-2 rounded-full bg-[var(--border)] overflow-hidden">
-                <div
-                  className="h-full bg-[var(--accent)]"
-                  style={{ width: `${p.progress || 0}%` }}
-                />
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs text-[var(--text-muted)]">
+                  <span>Progress</span>
+                  <span className="tabular-nums font-medium text-[var(--text)]">
+                    {p.progress || 0}%
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-[var(--border)] overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--accent)]"
+                    style={{ width: `${p.progress || 0}%` }}
+                  />
+                </div>
               </div>
 
               {canWrite ? (
@@ -392,6 +424,7 @@ export function ProjectsPage() {
                     </div>
                     <div className="flex gap-2">
                       <button
+                        type="button"
                         className="btn btn-primary"
                         disabled={saving}
                         onClick={() => void saveEdit(p.id)}
@@ -399,6 +432,7 @@ export function ProjectsPage() {
                         {saving ? 'Saving…' : 'Save changes'}
                       </button>
                       <button
+                        type="button"
                         className="btn btn-ghost"
                         onClick={() => setEditingId(null)}
                         disabled={saving}
@@ -408,7 +442,11 @@ export function ProjectsPage() {
                     </div>
                   </div>
                 ) : (
-                  <button className="btn btn-ghost mt-1" onClick={() => openEdit(p)}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => openEdit(p)}
+                  >
                     Edit project
                   </button>
                 )
@@ -417,6 +455,7 @@ export function ProjectsPage() {
           ))
         )}
       </div>
+      )}
     </div>
   );
 }

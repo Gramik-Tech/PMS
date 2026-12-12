@@ -7,6 +7,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { PageLoading } from '../../components/ui';
 import { formatHours, formatPct, shortDate } from './dashboardTypes';
 
 type Detail = {
@@ -64,26 +65,26 @@ export function EmployeeDetailDrawer({
   return (
     <div className="tk-drawer-overlay" onClick={onClose}>
       <aside
-        className="h-full w-full max-w-xl bg-[var(--bg-elevated)] border-l border-[var(--border)] shadow-xl overflow-y-auto"
+        className="tk-drawer !w-full !max-w-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3">
           <div>
-            <h2 className="font-semibold text-lg">Employee performance</h2>
+            <h2 className="font-semibold text-lg tracking-tight">Employee performance</h2>
             <p className="text-xs text-[var(--text-muted)]">Selected date range applied</p>
           </div>
-          <button className="btn btn-ghost" onClick={onClose}>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}>
             Close
           </button>
         </div>
 
         {loading || !detail ? (
-          <div className="p-6 text-[var(--text-muted)]">Loading employee details…</div>
+          <PageLoading label="Loading employee details…" />
         ) : (
-          <div className="p-4 space-y-4">
+          <div className="tk-drawer-scroll space-y-4">
             <div className="card p-4">
               <div className="flex items-center gap-3">
-                <div className="h-12 w-12 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] grid place-items-center font-bold">
+                <div className="h-12 w-12 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] grid place-items-center font-bold">
                   {detail.profile.name
                     .split(' ')
                     .slice(0, 2)

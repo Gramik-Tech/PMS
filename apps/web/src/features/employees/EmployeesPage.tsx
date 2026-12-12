@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  PageHeader,
+  SkeletonCards,
+  SkeletonTable,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
@@ -254,20 +259,18 @@ export function EmployeesPage() {
   }
 
   return (
-    <div className="space-y-5 emp-page">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">Employees</h1>
-          <p className="text-[var(--text-muted)] mt-1">
-            Lock-hour ranking, working-hour targets, availability, and employee management.
-          </p>
-        </div>
-        {canWrite ? (
-          <Link className="btn btn-primary" to="/employees/new">
-            + Add Employee
-          </Link>
-        ) : null}
-      </div>
+    <div className="page-stack emp-page">
+      <PageHeader
+        title="Employees"
+        description="Lock-hour ranking, working-hour targets, availability, and employee management."
+        actions={
+          canWrite ? (
+            <Link className="btn btn-primary" to="/employees/new">
+              + Add Employee
+            </Link>
+          ) : null
+        }
+      />
 
       <div className="card p-3 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -397,7 +400,10 @@ export function EmployeesPage() {
       </div>
 
       {loading && rows.length === 0 ? (
-        <div className="text-[var(--text-muted)]">Loading employees…</div>
+        <div className="space-y-5">
+          <SkeletonCards count={9} />
+          <SkeletonTable rows={10} cols={8} />
+        </div>
       ) : (
         <>
           <EmployeeSummaryCards rows={filtered} />

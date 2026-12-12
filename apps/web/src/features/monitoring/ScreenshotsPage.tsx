@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, API_BASE } from '../../lib/api';
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
+import { PageHeader, EmptyState, PageLoading } from '../../components/ui';
 
 type AdminShot = {
   id: string;
@@ -67,6 +68,7 @@ export function ScreenshotsPage() {
   const [empItems, setEmpItems] = useState<EmpShot[]>([]);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [capturing, setCapturing] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const loadPreviews = useCallback(
     async (shots: { id: string }[], previewPath: (id: string) => string) => {
@@ -115,9 +117,13 @@ export function ScreenshotsPage() {
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     load()
       .catch((e) => {
         if (!cancelled) push(e instanceof Error ? e.message : 'Failed to load screenshots');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -164,32 +170,42 @@ export function ScreenshotsPage() {
   const empty = isEmployeeOnly ? empItems.length === 0 : adminItems.length === 0;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">
-            {isEmployeeOnly ? 'My Screenshots' : 'Screenshots'}
-          </h1>
-          <p className="text-[var(--text-muted)] mt-1">
-            {isEmployeeOnly
-              ? 'Capture from the browser (share screen/window) — desktop agent not required.'
-              : 'Admin view of employee captures from web or desktop agent.'}
-          </p>
-        </div>
-        {(isEmployeeOnly || user?.employee) && (
-          <button className="btn btn-primary" disabled={capturing} onClick={() => void captureNow()}>
-            {capturing ? 'Capturing…' : 'Capture screenshot (web)'}
-          </button>
-        )}
-      </div>
+    <div className="page-stack">
+      <PageHeader
+        title={isEmployeeOnly ? 'My Screenshots' : 'Screenshots'}
+        description={
+          isEmployeeOnly
+            ? 'Capture from the browser (share screen/window) — desktop agent not required.'
+            : 'Admin view of employee captures from web or desktop agent.'
+        }
+        actions={
+          isEmployeeOnly || user?.employee ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={capturing}
+              onClick={() => void captureNow()}
+            >
+              {capturing ? 'Capturing…' : 'Capture screenshot (web)'}
+            </button>
+          ) : undefined
+        }
+      />
 
+      {loading ? (
+        <PageLoading label="Loading screenshots…" />
+      ) : (
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
         {empty ? (
-          <div className="card empty-state md:col-span-2 xl:col-span-3">
-            <strong>No screenshots yet</strong>
-            {isEmployeeOnly
-              ? 'Click Capture screenshot (web), share your screen or window, then confirm.'
-              : 'Captures come from the desktop agent during scheduled work hours.'}
+          <div className="md:col-span-2 xl:col-span-3">
+            <EmptyState
+              title="No screenshots yet"
+              description={
+                isEmployeeOnly
+                  ? 'Click Capture screenshot (web), share your screen or window, then confirm.'
+                  : 'Captures come from the desktop agent during scheduled work hours.'
+              }
+            />
           </div>
         ) : isEmployeeOnly ? (
           empItems.map((s) => (
@@ -244,6 +260,7 @@ export function ScreenshotsPage() {
           ))
         )}
       </div>
+      )}
     </div>
   );
 }

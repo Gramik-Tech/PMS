@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
+import { PageHeader, EmptyState, SkeletonTable, SectionCard } from '../../components/ui';
 
 type Employee = {
   id: string;
@@ -28,6 +29,7 @@ export function ProjectManagersPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('employees.write');
   const [items, setItems] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
     fullName: '',
@@ -44,7 +46,10 @@ export function ProjectManagersPage() {
   }
 
   useEffect(() => {
-    load().catch((e) => push(e.message));
+    setLoading(true);
+    load()
+      .catch((e) => push(e.message))
+      .finally(() => setLoading(false));
   }, [push]);
 
   const managers = useMemo(
@@ -84,24 +89,26 @@ export function ProjectManagersPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">Project Managers</h1>
-          <p className="text-[var(--text-muted)] mt-1">
-            Create managers, then assign them on a project. They can only view their project
-            status — no edits.
-          </p>
-        </div>
-        {canWrite ? (
-          <button className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
-            {showForm ? 'Close' : 'Add project manager'}
-          </button>
-        ) : null}
-      </div>
+    <div className="page-stack">
+      <PageHeader
+        title="Project Managers"
+        description="Create managers, then assign them on a project. They can only view their project status — no edits."
+        actions={
+          canWrite ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setShowForm((v) => !v)}
+            >
+              {showForm ? 'Close' : 'Add project manager'}
+            </button>
+          ) : undefined
+        }
+      />
 
       {canWrite && showForm ? (
-        <form onSubmit={onCreate} className="card p-4 grid md:grid-cols-2 gap-3">
+        <SectionCard title="New project manager">
+        <form onSubmit={onCreate} className="grid md:grid-cols-2 gap-3">
           {(
             [
               ['fullName', 'Full name'],
@@ -139,14 +146,24 @@ export function ProjectManagersPage() {
             Tickets, Employees, Task Planning).
           </div>
           <div className="md:col-span-2">
-            <button className="btn btn-primary">Create project manager</button>
+            <button type="submit" className="btn btn-primary">
+              Create project manager
+            </button>
           </div>
         </form>
+        </SectionCard>
       ) : null}
 
-      <div className="card overflow-hidden">
+      {loading ? (
+        <SkeletonTable rows={5} cols={6} />
+      ) : (
+      <SectionCard title="All project managers" flush>
         {managers.length === 0 ? (
-          <div className="p-6 text-[var(--text-muted)]">No project managers yet.</div>
+          <EmptyState
+            title="No project managers yet"
+            description="Add a project manager, then assign them when creating or editing a project."
+            compact
+          />
         ) : (
           <table className="table">
             <thead>
@@ -175,7 +192,8 @@ export function ProjectManagersPage() {
             </tbody>
           </table>
         )}
-      </div>
+      </SectionCard>
+      )}
     </div>
   );
 }

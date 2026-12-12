@@ -1,4 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import {
+  EmptyState,
+  PageHeader,
+  SectionCard,
+  SegmentedControl,
+  type SegmentOption,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { notifyTimerChanged } from '../../lib/activeTimer';
 import { useToast } from '../../lib/toast';
@@ -360,61 +367,54 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     }
   }
 
+  const pageTitle =
+    mode === 'mine'
+      ? 'My Tasks'
+      : view === 'planning'
+        ? 'Daily Employee Task Planning'
+        : 'Tasks';
+
+  const pageDescription =
+    mode === 'mine'
+      ? 'Your assigned tasks — start/stop timer and mark Done when finished.'
+      : view === 'planning'
+        ? 'Employee-wise tasks, availability and work status for the selected day.'
+        : isEmployeeOnly
+          ? 'Create tasks, start/stop the timer, and mark Done when finished.'
+          : 'Workflow, assignment, and actual time tracking.';
+
+  const viewSegments = useMemo((): SegmentOption<'planning' | 'kanban' | 'list'>[] => {
+    if (mode !== 'all') return [];
+    if (isEmployeeOnly) {
+      return [
+        { value: 'planning', label: 'Planning' },
+        { value: 'list', label: 'My Tasks' },
+      ];
+    }
+    return [
+      { value: 'planning', label: 'Planning' },
+      { value: 'kanban', label: 'Kanban' },
+      { value: 'list', label: 'List' },
+    ];
+  }, [mode, isEmployeeOnly]);
+
+  const viewSwitcher =
+    mode === 'all' && viewSegments.length > 1 ? (
+      <SegmentedControl
+        aria-label="Task view"
+        options={viewSegments}
+        value={view}
+        onChange={setView}
+      />
+    ) : null;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">
-            {mode === 'mine'
-              ? 'My Tasks'
-              : view === 'planning'
-                ? 'Daily Employee Task Planning'
-                : 'Tasks'}
-          </h1>
-          <p className="text-[var(--text-muted)] mt-1">
-            {mode === 'mine'
-              ? 'Your assigned tasks — start/stop timer and mark Done when finished.'
-              : view === 'planning'
-                ? 'Employee-wise tasks, availability and work status for the selected day.'
-                : isEmployeeOnly
-                  ? 'Create tasks, start/stop the timer, and mark Done when finished.'
-                  : 'Workflow, assignment, and actual time tracking.'}
-          </p>
-        </div>
-        {mode === 'all' ? (
-          <div className="flex gap-2">
-            <button
-              className={`btn ${view === 'planning' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => setView('planning')}
-            >
-              Planning
-            </button>
-            {!isEmployeeOnly ? (
-              <>
-                <button
-                  className={`btn ${view === 'kanban' ? 'btn-primary' : 'btn-ghost'}`}
-                  onClick={() => setView('kanban')}
-                >
-                  Kanban
-                </button>
-                <button
-                  className={`btn ${view === 'list' ? 'btn-primary' : 'btn-ghost'}`}
-                  onClick={() => setView('list')}
-                >
-                  List
-                </button>
-              </>
-            ) : (
-              <button
-                className={`btn ${view === 'list' ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setView('list')}
-              >
-                My Tasks
-              </button>
-            )}
-          </div>
-        ) : null}
-      </div>
+    <div className="page-stack">
+      <PageHeader
+        title={pageTitle}
+        description={pageDescription}
+        actions={viewSwitcher}
+      />
 
       {mode === 'all' && view === 'planning' ? (
         <TaskPlanningBoard
@@ -448,7 +448,12 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
       {mode === 'mine' || view !== 'planning' ? (
         <>
           {canWrite || isEmployeeOnly ? (
-          <form onSubmit={onCreate} className="card p-3 flex flex-wrap items-center gap-2">
+          <SectionCard
+            title="New task"
+            description="Add a task with optional project and dates — timers start from the list or kanban."
+            bodyClassName="flex flex-wrap items-end gap-2"
+          >
+          <form onSubmit={onCreate} className="flex flex-wrap items-end gap-2 w-full">
             <input
               className="input flex-1 min-w-[180px]"
               placeholder="Task title"
@@ -494,6 +499,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
             </label>
             <button className="btn btn-primary shrink-0">Create task</button>
           </form>
+          </SectionCard>
           ) : null}
 
           {!mineOnly ? (
@@ -516,16 +522,18 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
           {view === 'list' || mineOnly ? (
             <div className="card table-card">
               {items.length === 0 ? (
-                <div className="empty-state">
-                  <strong>
-                    {mineOnly && !myEmployeeId
+                <EmptyState
+                  title={
+                    mineOnly && !myEmployeeId
                       ? 'Employee profile required'
-                      : 'No tasks yet'}
-                  </strong>
-                  {mineOnly && !myEmployeeId
-                    ? 'Link an employee profile to your user to use My Tasks.'
-                    : 'Create a task to start tracking work.'}
-                </div>
+                      : 'No tasks yet'
+                  }
+                  description={
+                    mineOnly && !myEmployeeId
+                      ? 'Link an employee profile to your user to use My Tasks.'
+                      : 'Create a task above to start tracking work.'
+                  }
+                />
               ) : (
                 <table className="table">
                   <thead>
@@ -641,7 +649,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                   </div>
                   <div className="space-y-2">
                     {byStatus[status].length === 0 ? (
-                      <div className="kanban-empty">No tasks</div>
+                      <EmptyState compact title="No tasks" description="Nothing in this column." />
                     ) : null}
                     {byStatus[status].map((t) => {
                       const running = activeSession(t);

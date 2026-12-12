@@ -11,9 +11,11 @@ function Card({
   hint?: string;
 }) {
   return (
-    <div className="card stat-card emp-summary-card px-3.5 py-3">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">{label}</div>
-      <div className="mt-1 text-lg font-bold tabular-nums truncate">{value}</div>
+    <div className="card stat-card emp-summary-card px-3.5 py-3 border border-[var(--border)]">
+      <div className="text-[11px] uppercase tracking-wide font-semibold text-[var(--text-muted)]">
+        {label}
+      </div>
+      <div className="mt-1.5 text-lg font-bold tabular-nums truncate text-[var(--text)]">{value}</div>
       {hint ? <div className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">{hint}</div> : null}
     </div>
   );

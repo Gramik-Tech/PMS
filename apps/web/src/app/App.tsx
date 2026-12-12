@@ -21,6 +21,17 @@ import { OpenTicketsPage } from '../features/support/OpenTicketsPage';
 import { HelpFaqPage } from '../features/support/HelpFaqPage';
 import { StaffSupportPage } from '../features/support/StaffSupportPage';
 
+function AuthLoading() {
+  return (
+    <div className="auth-loading" role="status" aria-live="polite">
+      <div className="auth-loading-brand">
+        <div className="page-loading-spinner" aria-hidden />
+        <span>Loading PMS…</span>
+      </div>
+    </div>
+  );
+}
+
 function Protected({
   children,
   allowPasswordChange = false,
@@ -29,13 +40,7 @@ function Protected({
   allowPasswordChange?: boolean;
 }) {
   const { user, loading } = useAuth();
-  if (loading) {
-    return (
-      <div className="min-h-screen grid place-items-center text-[var(--text-muted)]">
-        Loading PMS…
-      </div>
-    );
-  }
+  if (loading) return <AuthLoading />;
   if (!user) return <Navigate to="/" replace />;
   if (user.mustChangePassword && !allowPasswordChange) {
     return <Navigate to="/change-password" replace />;
@@ -67,13 +72,7 @@ function ScreenshotsRoute() {
 
 function PublicHome() {
   const { user, loading, homePath } = useAuth();
-  if (loading) {
-    return (
-      <div className="min-h-screen grid place-items-center text-[var(--text-muted)]">
-        Loading PMS…
-      </div>
-    );
-  }
+  if (loading) return <AuthLoading />;
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
   if (user) return <Navigate to={homePath} replace />;
   return <SupportLandingPage />;

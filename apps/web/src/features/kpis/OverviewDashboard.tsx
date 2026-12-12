@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { EmptyState, PageError, Skeleton } from '../../components/ui';
 import {
   OverviewResponse,
   formatHours,
@@ -20,12 +21,26 @@ import {
 
 const COLORS = ['#00865e', '#003c40', '#68f59a', '#b54708', '#061d2b'];
 
-function SkeletonCards() {
+function OverviewSkeleton() {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
-      {Array.from({ length: 14 }).map((_, i) => (
-        <div key={i} className="card p-4 h-24 animate-pulse bg-[var(--bg-muted)]" />
-      ))}
+    <div className="page-stack">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
+        {Array.from({ length: 14 }).map((_, i) => (
+          <div key={i} className="card skeleton-card">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-7 w-16 mt-3" />
+            <Skeleton className="h-3 w-20 mt-2" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="card p-4 space-y-3">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-40 w-full" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -49,12 +64,19 @@ export function OverviewDashboard({
   onRankBy: (rankBy: string) => void;
   rankBy: string;
 }) {
-  if (loading && !data) return <SkeletonCards />;
+  if (loading && !data) return <OverviewSkeleton />;
   if (error && !data) {
-    return <div className="card p-6 text-[var(--danger)]">{error}</div>;
+    return <PageError message={error} />;
   }
   if (!data) {
-    return <div className="card p-6 text-[var(--text-muted)]">No dashboard data for this period.</div>;
+    return (
+      <div className="card">
+        <EmptyState
+          title="No dashboard data"
+          description="Nothing to show for this period. Try another date range or clear filters."
+        />
+      </div>
+    );
   }
 
   const c = data.cards;
@@ -102,13 +124,15 @@ export function OverviewDashboard({
           <button
             key={card.key}
             type="button"
-            className="card p-3 text-left hover:border-[var(--accent)] transition"
+            className="card stat-card p-3.5 text-left hover:border-[var(--accent)] transition"
             onClick={() => onCardClick(card.key)}
           >
-            <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+            <div className="text-[11px] uppercase tracking-wide text-[var(--text-muted)] font-semibold">
               {card.label}
             </div>
-            <div className="mt-1 text-xl font-bold tabular-nums truncate">{card.value}</div>
+            <div className="mt-1.5 text-xl font-bold tabular-nums truncate tracking-tight">
+              {card.value}
+            </div>
             <div className="text-[11px] text-[var(--text-muted)] mt-1">{card.hint}</div>
           </button>
         ))}

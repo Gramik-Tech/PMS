@@ -1,4 +1,10 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import {
+  EmptyState,
+  PageHeader,
+  PageLoading,
+  SectionCard,
+} from '../../components/ui';
 import { notifyTimerChanged } from '../../lib/activeTimer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
@@ -230,50 +236,99 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     }
   }
 
+  const subtitle =
+    mode === 'assigned'
+      ? 'Tickets assigned to you — start timer during working hours to lock busy.'
+      : stats?.scope === 'assigned'
+        ? 'Showing tickets assigned to you'
+        : 'All support desk tickets';
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">{title}</h1>
-          <p className="text-sm text-[var(--text-muted)] mt-1">
-            {mode === 'assigned'
-              ? 'Tickets assigned to you — start timer during working hours to lock busy.'
-              : stats?.scope === 'assigned'
-                ? 'Showing tickets assigned to you'
-                : 'All support desk tickets'}
-          </p>
-        </div>
-        <button className="btn btn-ghost" disabled={busy} onClick={() => void refresh()}>
-          Refresh
-        </button>
-      </div>
+    <div className="page-stack">
+      <PageHeader
+        title={title}
+        description={subtitle}
+        actions={
+          <button className="btn btn-ghost" disabled={busy} onClick={() => void refresh()}>
+            Refresh
+          </button>
+        }
+      />
 
       <div className="tk-stats tk-stats-staff">
-        <div className="tk-stat tk-stat-green">
+        <div className="tk-stat">
+          <div className="tk-stat-icon" aria-hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M4 9.5V6.8A1.8 1.8 0 0 1 5.8 5h12.4A1.8 1.8 0 0 1 20 6.8v2.7a2 2 0 0 0 0 3.8v2.7a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 16v-2.7a2 2 0 0 0 0-3.8Z"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
           <div>
             <div className="tk-stat-value">{scopedStats?.total ?? 0}</div>
             <div className="tk-stat-label">Total</div>
           </div>
         </div>
         <div className="tk-stat tk-stat-blue">
+          <div className="tk-stat-icon" aria-hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="7" stroke="currentColor" strokeWidth="1.7" />
+            </svg>
+          </div>
           <div>
             <div className="tk-stat-value">{scopedStats?.open ?? 0}</div>
             <div className="tk-stat-label">Open</div>
           </div>
         </div>
         <div className="tk-stat tk-stat-teal">
+          <div className="tk-stat-icon" aria-hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 6v6l4 2"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              />
+              <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.7" />
+            </svg>
+          </div>
           <div>
             <div className="tk-stat-value">{scopedStats?.inProgress ?? 0}</div>
             <div className="tk-stat-label">In Progress</div>
           </div>
         </div>
         <div className="tk-stat tk-stat-ok">
+          <div className="tk-stat-icon" aria-hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M5 13l4 4L19 7"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
           <div>
             <div className="tk-stat-value">{scopedStats?.resolved ?? 0}</div>
             <div className="tk-stat-label">Resolved</div>
           </div>
         </div>
         <div className="tk-stat tk-stat-muted">
+          <div className="tk-stat-icon" aria-hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M6 6l12 12M18 6L6 18"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
           <div>
             <div className="tk-stat-value">{scopedStats?.closed ?? 0}</div>
             <div className="tk-stat-label">Closed</div>
@@ -281,45 +336,50 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
         </div>
       </div>
 
-      <div className="card p-4 space-y-3">
-        <div className="toolbar">
-          <input
-            className="input"
-            placeholder="Search ticket / subject / email"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void refresh();
-            }}
-          />
-          <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">All statuses</option>
-            <option value="OPEN">Open</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="WAITING_ON_GUEST">Waiting</option>
-            <option value="RESOLVED">Resolved</option>
-            <option value="CLOSED">Closed</option>
-          </select>
-          <select className="input" value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="">All priorities</option>
-            <option value="LOW">Low</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="HIGH">High</option>
-            <option value="CRITICAL">Critical</option>
-          </select>
-          <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">All categories</option>
-            {TICKET_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <button className="btn btn-primary" onClick={() => void refresh()}>
-            Apply
-          </button>
+      <SectionCard title="Ticket list" description="Search and filter, then open a row for replies and timer controls." flush>
+        <div className="section-card-body space-y-3 pb-0">
+          <div className="toolbar">
+            <input
+              className="input"
+              placeholder="Search ticket / subject / email"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void refresh();
+              }}
+            />
+            <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">All statuses</option>
+              <option value="OPEN">Open</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="WAITING_ON_GUEST">Waiting</option>
+              <option value="RESOLVED">Resolved</option>
+              <option value="CLOSED">Closed</option>
+            </select>
+            <select className="input" value={priority} onChange={(e) => setPriority(e.target.value)}>
+              <option value="">All priorities</option>
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+              <option value="CRITICAL">Critical</option>
+            </select>
+            <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">All categories</option>
+              {TICKET_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <button className="btn btn-primary" onClick={() => void refresh()}>
+              Apply
+            </button>
+          </div>
         </div>
 
+        {busy && tickets.length === 0 ? (
+          <PageLoading label="Loading tickets…" />
+        ) : (
         <div className="tk-table-wrap">
           <table className="tk-table">
             <thead>
@@ -339,8 +399,12 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
             <tbody>
               {tickets.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="tk-empty">
-                    {busy ? 'Loading…' : 'No tickets found.'}
+                  <td colSpan={10} className="tk-empty p-0 border-0">
+                    <EmptyState
+                      compact
+                      title="No tickets found"
+                      description="Adjust filters or search terms and apply again."
+                    />
                   </td>
                 </tr>
               ) : (
@@ -427,7 +491,8 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
             </tbody>
           </table>
         </div>
-      </div>
+        )}
+      </SectionCard>
 
       {active && (
         <div className="tk-drawer-overlay" onClick={() => setActive(null)}>

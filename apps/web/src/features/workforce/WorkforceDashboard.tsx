@@ -10,6 +10,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import {
+  EmptyState,
+  PageError,
+  PageHeader,
+  SkeletonCards,
+  SkeletonTable,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatHoursHm, initials } from '../employees/employeeUtils';
 import { WorkforceEmployeeDrawer } from './WorkforceEmployeeDrawer';
@@ -242,78 +249,85 @@ export function WorkforceDashboard() {
     return data.employees;
   }, [data, availability]);
 
+  const filterActions = (
+    <>
+      <input
+        type="date"
+        className="input"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        aria-label="Dashboard date"
+      />
+      <select
+        className="input"
+        value={location}
+        onChange={(e) => setLocation(e.target.value)}
+        aria-label="Location filter"
+      >
+        <option value="">All locations</option>
+        {(data?.filters.locations || []).map((l) => (
+          <option key={l.value} value={l.value}>
+            {l.label}
+          </option>
+        ))}
+      </select>
+      <select
+        className="input"
+        value={departmentId}
+        onChange={(e) => setDepartmentId(e.target.value)}
+        aria-label="Department filter"
+      >
+        <option value="">All departments</option>
+        {(data?.filters.departments || []).map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.name}
+          </option>
+        ))}
+      </select>
+      <input
+        className="input"
+        placeholder="Search employee…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        aria-label="Search employees"
+      />
+      <button type="button" className="btn btn-ghost" onClick={() => void load()}>
+        Refresh
+      </button>
+      <button type="button" className="btn btn-ghost" onClick={resetFilters}>
+        Reset
+      </button>
+    </>
+  );
+
   return (
-    <div className="wf-page space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">Dashboard</h1>
-          <p className="text-[var(--text-muted)] mt-1">
-            Live view of today&apos;s workforce, tasks and tickets.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            className="input"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-          <select
-            className="input"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-          >
-            <option value="">All locations</option>
-            {(data?.filters.locations || []).map((l) => (
-              <option key={l.value} value={l.value}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-          <select
-            className="input"
-            value={departmentId}
-            onChange={(e) => setDepartmentId(e.target.value)}
-          >
-            <option value="">All departments</option>
-            {(data?.filters.departments || []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <input
-            className="input"
-            placeholder="Search employee…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <button type="button" className="btn btn-ghost" onClick={() => void load()}>
-            Refresh
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={resetFilters}>
-            Reset
-          </button>
-        </div>
-      </div>
+    <div className="wf-page page-stack">
+      <PageHeader
+        title="Dashboard"
+        description="Live view of today's workforce, tasks and tickets."
+        meta={
+          data ? (
+            <>
+              {data.isToday ? (
+                <span className="live-dot" aria-label="Live today" title="Live" />
+              ) : null}
+              <span className="text-xs text-[var(--text-muted)]">
+                {formatDateLabel(data.date, data.isToday)} · Updated{' '}
+                {formatUpdated(data.generatedAt)} · Read-only
+              </span>
+            </>
+          ) : null
+        }
+        actions={filterActions}
+      />
 
-      <div className="text-xs text-[var(--text-muted)]">
-        {data
-          ? `${formatDateLabel(data.date, data.isToday)} · Updated ${formatUpdated(data.generatedAt)} · Read-only`
-          : 'Loading…'}
-      </div>
-
-      {error ? (
-        <div className="card p-4 text-[var(--danger)] flex items-center justify-between gap-3">
-          <span>{error}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>
-            Retry
-          </button>
-        </div>
-      ) : null}
+      {error ? <PageError message={error} onRetry={() => void load()} /> : null}
 
       {loading && !data ? (
-        <div className="text-[var(--text-muted)]">Loading workforce dashboard…</div>
+        <div className="space-y-5">
+          <SkeletonCards count={5} />
+          <SkeletonTable rows={8} cols={10} />
+        </div>
       ) : data ? (
         <>
           <div className="wf-summary-grid">
@@ -597,9 +611,16 @@ export function WorkforceDashboard() {
                 </tbody>
               </table>
               {!visibleEmployees.length ? (
-                <div className="empty-state">
-                  <strong>No employees match filters</strong>
-                </div>
+                <EmptyState
+                  compact
+                  title="No employees match filters"
+                  description="Try clearing availability filters or widening your search."
+                  action={
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={resetFilters}>
+                      Reset filters
+                    </button>
+                  }
+                />
               ) : null}
             </div>
           </div>
