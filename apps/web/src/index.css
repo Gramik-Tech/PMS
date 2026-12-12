@@ -776,7 +776,7 @@ textarea {
 }
 
 .sd-nav-inner {
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -875,10 +875,9 @@ textarea {
 }
 
 .sd-main {
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 24px 20px 44px;
-  width: 100%;
+  padding: 28px 20px 48px;
 }
 
 .sd-hero {
@@ -1034,12 +1033,12 @@ textarea {
 }
 
 .sd-features {
-  margin-top: 28px;
+  margin-top: 36px;
   display: grid;
   gap: 0;
   background: #fff;
-  border-radius: 18px;
-  padding: 6px 4px;
+  border-radius: 20px;
+  padding: 8px 6px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
   color: var(--sd-text-dark, #101828);
 }
@@ -1048,7 +1047,7 @@ textarea {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 14px 16px;
+  padding: 16px 18px;
 }
 
 .sd-feature + .sd-feature {
@@ -1080,14 +1079,14 @@ textarea {
 }
 
 .sd-help {
-  margin-top: 14px;
+  margin-top: 18px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
+  gap: 14px 18px;
   background: #fff;
-  border-radius: 18px;
-  padding: 16px 18px;
+  border-radius: 20px;
+  padding: 18px 20px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14);
   color: var(--sd-text-dark, #101828);
 }
@@ -1224,19 +1223,19 @@ textarea {
     grid-template-areas:
       'copy visual'
       'actions visual';
-    gap: 16px 24px;
+    gap: 18px 28px;
     align-items: start;
   }
 
   .sd-hero-copy {
     grid-area: copy;
-    padding-top: 12px;
+    padding-top: 18px;
   }
 
   .sd-hero-visual {
     grid-area: visual;
     align-self: center;
-    min-height: 300px;
+    min-height: 360px;
   }
 
   .sd-action-cards {
@@ -1246,20 +1245,13 @@ textarea {
   }
 
   .sd-features {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 8px 4px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 10px 6px;
   }
 
   .sd-feature + .sd-feature {
     border-top: 0;
-  }
-
-  .sd-feature:nth-child(odd) {
-    border-right: 1px solid #eef2f6;
-  }
-
-  .sd-feature:nth-child(n + 3) {
-    border-top: 1px solid #eef2f6;
+    border-left: 1px solid #eef2f6;
   }
 }
 
@@ -1395,7 +1387,7 @@ textarea {
 }
 
 .gf-hero-inner {
-  max-width: 960px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 28px 20px 8px;
   display: grid;
@@ -1454,7 +1446,7 @@ textarea {
 }
 
 .gf-main {
-  max-width: 960px;
+  max-width: 1100px;
   margin: -56px auto 0;
   padding: 0 20px 48px;
   position: relative;
