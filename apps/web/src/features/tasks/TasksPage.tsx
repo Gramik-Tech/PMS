@@ -134,10 +134,14 @@ function liveLockSec(item: PlanningItem, nowMs: number, generatedAtMs?: number) 
   return item.lockTimeSec + sinceGen;
 }
 
-export function TasksPage() {
+export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
   const { push } = useToast();
   const { isEmployeeOnly, user } = useAuth();
-  const [view, setView] = useState<'planning' | 'kanban' | 'list'>('planning');
+  const mineOnly = mode === 'mine' || isEmployeeOnly;
+  const myEmployeeId = user?.employee?.id || null;
+  const [view, setView] = useState<'planning' | 'kanban' | 'list'>(
+    mode === 'mine' ? 'list' : 'planning',
+  );
   const [items, setItems] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [search, setSearch] = useState('');
@@ -179,7 +183,16 @@ export function TasksPage() {
   }
 
   async function loadWorkflow() {
-    const q = search ? `?search=${encodeURIComponent(search)}` : '';
+    if (mineOnly && !myEmployeeId) {
+      setItems([]);
+      const projectRows = await api<Project[]>('/projects');
+      setProjects(projectRows);
+      return;
+    }
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (mineOnly && myEmployeeId) params.set('assigneeId', myEmployeeId);
+    const q = params.toString() ? `?${params}` : '';
     const [tasks, projectRows] = await Promise.all([
       api<Task[]>(`/it/tasks${q}`),
       api<Project[]>('/projects'),
@@ -189,12 +202,19 @@ export function TasksPage() {
   }
 
   useEffect(() => {
+    if (mode === 'mine') {
+      setView('list');
+      if (myEmployeeId) setPlanEmployeeId(myEmployeeId);
+    }
+  }, [mode, myEmployeeId]);
+
+  useEffect(() => {
     if (view === 'planning') {
       loadPlanning().catch((e) => push(e.message));
     } else {
       loadWorkflow().catch((e) => push(e.message));
     }
-  }, [view, planDate, planEmployeeId]);
+  }, [view, planDate, planEmployeeId, mode, myEmployeeId]);
 
   const hasRunning = useMemo(() => {
     if (view === 'planning') {
@@ -328,56 +348,60 @@ export function TasksPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">
-            {view === 'planning'
-              ? isEmployeeOnly
-                ? 'My Task Planning'
-                : 'Task Planning'
-              : isEmployeeOnly
-                ? 'My Tasks'
+            {mode === 'mine'
+              ? 'My Tasks'
+              : view === 'planning'
+                ? isEmployeeOnly
+                  ? 'My Task Planning'
+                  : 'Task Planning'
                 : 'Tasks'}
           </h1>
           <p className="text-[var(--text-muted)] mt-1">
-            {view === 'planning'
-              ? 'Tickets and tasks with total lock time — default today, filter by employee or date.'
-              : isEmployeeOnly
-                ? 'Create tasks, start/stop the timer, and mark Done when finished.'
-                : 'Workflow, assignment, and actual time tracking.'}
+            {mode === 'mine'
+              ? 'Your assigned tasks — start/stop timer and mark Done when finished.'
+              : view === 'planning'
+                ? 'Tickets and tasks with total lock time — default today, filter by employee or date.'
+                : isEmployeeOnly
+                  ? 'Create tasks, start/stop the timer, and mark Done when finished.'
+                  : 'Workflow, assignment, and actual time tracking.'}
           </p>
         </div>
-        <div className="flex gap-2">
-          <button
-            className={`btn ${view === 'planning' ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setView('planning')}
-          >
-            Planning
-          </button>
-          {!isEmployeeOnly ? (
-            <>
-              <button
-                className={`btn ${view === 'kanban' ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setView('kanban')}
-              >
-                Kanban
-              </button>
+        {mode === 'all' ? (
+          <div className="flex gap-2">
+            <button
+              className={`btn ${view === 'planning' ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setView('planning')}
+            >
+              Planning
+            </button>
+            {!isEmployeeOnly ? (
+              <>
+                <button
+                  className={`btn ${view === 'kanban' ? 'btn-primary' : 'btn-ghost'}`}
+                  onClick={() => setView('kanban')}
+                >
+                  Kanban
+                </button>
+                <button
+                  className={`btn ${view === 'list' ? 'btn-primary' : 'btn-ghost'}`}
+                  onClick={() => setView('list')}
+                >
+                  List
+                </button>
+              </>
+            ) : (
               <button
                 className={`btn ${view === 'list' ? 'btn-primary' : 'btn-ghost'}`}
                 onClick={() => setView('list')}
               >
-                List
+                My Tasks
               </button>
-            </>
-          ) : (
-            <button
-              className={`btn ${view === 'list' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => setView('list')}
-            >
-              My Tasks
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        ) : null}
       </div>
 
-      {view === 'planning' ? (
+      {mode === 'all' && view === 'planning' ? (
         <>
           <div className="card p-3 space-y-3">
             <div className="flex flex-wrap items-end gap-3">
@@ -590,7 +614,7 @@ export function TasksPage() {
         </>
       ) : null}
 
-      {view !== 'planning' ? (
+      {mode === 'mine' || view !== 'planning' ? (
         <>
           <form onSubmit={onCreate} className="card p-3 flex flex-wrap items-center gap-2">
             <input
@@ -639,7 +663,7 @@ export function TasksPage() {
             <button className="btn btn-primary shrink-0">Create task</button>
           </form>
 
-          {!isEmployeeOnly ? (
+          {!mineOnly ? (
             <div className="toolbar">
               <input
                 className="input"
@@ -656,12 +680,18 @@ export function TasksPage() {
             </div>
           ) : null}
 
-          {view === 'list' || isEmployeeOnly ? (
+          {view === 'list' || mineOnly ? (
             <div className="card table-card">
               {items.length === 0 ? (
                 <div className="empty-state">
-                  <strong>No tasks yet</strong>
-                  Create a task to start tracking work.
+                  <strong>
+                    {mineOnly && !myEmployeeId
+                      ? 'Employee profile required'
+                      : 'No tasks yet'}
+                  </strong>
+                  {mineOnly && !myEmployeeId
+                    ? 'Link an employee profile to your user to use My Tasks.'
+                    : 'Create a task to start tracking work.'}
                 </div>
               ) : (
                 <table className="table">

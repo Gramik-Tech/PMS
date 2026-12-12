@@ -127,7 +127,15 @@ export function App() {
                 <Route path="/employees" element={<EmployeesPage />} />
                 <Route path="/project-managers" element={<ProjectManagersPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
-                <Route path="/tasks" element={<TasksPage />} />
+                <Route path="/tasks" element={<TasksPage mode="all" />} />
+                <Route
+                  path="/my-tasks"
+                  element={
+                    <RequirePermission permission="tasks.read">
+                      <TasksPage mode="mine" />
+                    </RequirePermission>
+                  }
+                />
                 <Route
                   path="/support-desk"
                   element={
