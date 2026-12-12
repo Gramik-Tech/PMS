@@ -238,7 +238,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
 
   const subtitle =
     mode === 'assigned'
-      ? 'Tickets assigned to you — start timer during working hours to lock busy.'
+      ? 'Tickets assigned to you — start timer anytime to lock busy.'
       : stats?.scope === 'assigned'
         ? 'Showing tickets assigned to you'
         : 'All support desk tickets';
@@ -532,7 +532,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                       <div className="text-xs text-[var(--text-muted)]">
                         {active.activeTimer?.isActive
                           ? 'Running — employee locked busy on workforce board'
-                          : 'Stopped · only during working hours'}
+                          : 'Stopped'}
                       </div>
                     </div>
                     <div className="flex gap-2">

@@ -7,7 +7,6 @@ import {
 import { GuestTicketStatus, Prisma } from '@prisma/client';
 import { PermissionKey } from '@pms/shared';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
-import { isWithinWorkHours, WorkSchedule } from '../../common/work-schedule.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AddSupportTicketCommentDto,
@@ -143,19 +142,6 @@ export class SupportTicketsService {
     if (taskTimer || ticketTimer) {
       throw new BadRequestException(
         'Overlapping timers are disabled. Stop the active timer first.',
-      );
-    }
-  }
-
-  private async assertWithinWorkHours(user: AuthUser) {
-    if (this.isElevated(user) || !user.employeeId) return;
-    const emp = await this.prisma.employeeProfile.findUnique({
-      where: { id: user.employeeId },
-      select: { workSchedule: true },
-    });
-    if (!isWithinWorkHours((emp?.workSchedule as WorkSchedule) || null)) {
-      throw new BadRequestException(
-        'Timer can only run during your working hours. You are locked outside shift.',
       );
     }
   }
@@ -358,7 +344,6 @@ export class SupportTicketsService {
       throw new ForbiddenException('Only the assignee can start this timer');
     }
 
-    await this.assertWithinWorkHours(user);
     await this.assertNoOverlappingTimer(user.employeeId);
 
     await this.prisma.guestTicketWorkSession.create({
