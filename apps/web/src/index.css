@@ -2446,6 +2446,15 @@ textarea {
   margin-bottom: 4px;
 }
 
+.tk-typing {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  font-style: italic;
+  min-height: 1.2em;
+  padding: 2px 2px 0;
+}
+
 .tk-reply-form {
   margin-top: 14px;
   display: grid;

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   addGuestTicketComment,
@@ -7,6 +7,7 @@ import {
   GuestTicketStats,
   guestTicketStats,
   listGuestTickets,
+  setGuestTicketTyping,
   TICKET_CATEGORIES,
 } from './guestApi';
 import { TechTeamStatusPanel } from './TechTeamStatusPanel';
@@ -17,6 +18,7 @@ import {
   statusClass,
   statusLabel,
 } from './ticketUi';
+import { useTicketLiveChat } from './useTicketLiveChat';
 
 type Tab = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
 
@@ -88,6 +90,35 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
     }
   }
 
+  const pollActive = useCallback(async () => {
+    if (!active?.id) return;
+    const ticket = await getGuestTicket(guestToken, active.id);
+    setActive((prev) => {
+      if (!prev || prev.id !== ticket.id) return prev;
+      return ticket;
+    });
+  }, [active?.id, guestToken]);
+
+  const publishTyping = useCallback(
+    async (typing: boolean) => {
+      if (!active?.id) return;
+      try {
+        await setGuestTicketTyping(guestToken, active.id, typing);
+      } catch {
+        /* ignore */
+      }
+    },
+    [active?.id, guestToken],
+  );
+
+  useTicketLiveChat({
+    enabled: Boolean(active),
+    ticketId: active?.id,
+    onPoll: pollActive,
+    onTyping: publishTyping,
+    replyText: reply,
+  });
+
   async function sendReply(e?: FormEvent) {
     e?.preventDefault();
     if (!active) return;
@@ -99,6 +130,7 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
     setBusy(true);
     setError(null);
     try {
+      void setGuestTicketTyping(guestToken, active.id, false);
       const ticket = await addGuestTicketComment(guestToken, active.id, body);
       setActive(ticket);
       setReply('');
@@ -109,6 +141,8 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
       setBusy(false);
     }
   }
+
+  const peerTyping = (active?.typing || []).filter((t) => t.party === 'staff');
 
   return (
     <div className="tk-panel">
@@ -318,6 +352,11 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
                     </div>
                   ))
                 )}
+              </div>
+              <div className="tk-typing" aria-live="polite">
+                {peerTyping.length > 0
+                  ? `${peerTyping.map((t) => t.name).join(', ')} is typing…`
+                  : '\u00a0'}
               </div>
             </div>
 

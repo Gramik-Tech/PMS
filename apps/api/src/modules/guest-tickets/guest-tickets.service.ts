@@ -16,6 +16,7 @@ import {
   RequestGuestOtpDto,
   VerifyGuestOtpDto,
 } from './dto/guest-ticket.dto';
+import { getTicketTyping, setTicketTyping } from '../../common/ticket-typing.store';
 
 type GuestTokenPayload = {
   typ: 'guest';
@@ -302,7 +303,23 @@ export class GuestTicketsService {
       },
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    return this.serializeTicket(ticket);
+    const serialized = this.serializeTicket(ticket);
+    return {
+      ...serialized,
+      typing: getTicketTyping(id, 'guest'),
+    };
+  }
+
+  async setTyping(guestToken: string | undefined, id: string, typing: boolean) {
+    const guest = this.verifyGuestToken(guestToken);
+    const ticket = await this.prisma.guestTicket.findFirst({
+      where: { id, email: guest.email },
+      select: { id: true, requesterName: true, email: true },
+    });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+    const name = ticket.requesterName || ticket.email.split('@')[0] || 'Guest';
+    setTicketTyping(id, 'guest', name, typing);
+    return { success: true, typing: getTicketTyping(id, 'guest') };
   }
 
   async addComment(
@@ -324,6 +341,7 @@ export class GuestTicketsService {
         isStaff: false,
       },
     });
+    setTicketTyping(id, 'guest', '', false);
 
     if (ticket.status === 'RESOLVED' || ticket.status === 'IN_PROGRESS') {
       await this.prisma.guestTicket.update({

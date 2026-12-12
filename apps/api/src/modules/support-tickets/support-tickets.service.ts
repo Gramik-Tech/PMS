@@ -13,6 +13,7 @@ import {
   UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
 import { FreeFromTaskService } from '../notifications/free-from-task.service';
+import { getTicketTyping, setTicketTyping } from '../../common/ticket-typing.store';
 
 const ELEVATED_ROLES = [
   'SUPER_ADMIN',
@@ -215,7 +216,25 @@ export class SupportTicketsService {
       include: this.ticketInclude,
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    return this.serialize(ticket, user.employeeId);
+    return {
+      ...this.serialize(ticket, user.employeeId),
+      typing: getTicketTyping(id, 'staff'),
+    };
+  }
+
+  async setTyping(user: AuthUser, id: string, typing: boolean) {
+    const ticket = await this.prisma.guestTicket.findFirst({
+      where: { id, ...this.scopeWhere(user) },
+      select: { id: true },
+    });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+    const me = await this.prisma.user.findUnique({
+      where: { id: user.userId },
+      select: { fullName: true },
+    });
+    const name = me?.fullName || user.email?.split('@')[0] || 'Support';
+    setTicketTyping(id, 'staff', name, typing);
+    return { success: true, typing: getTicketTyping(id, 'staff') };
   }
 
   async update(user: AuthUser, id: string, dto: UpdateSupportTicketDto) {
@@ -287,6 +306,7 @@ export class SupportTicketsService {
         isStaff: true,
       },
     });
+    setTicketTyping(id, 'staff', '', false);
 
     if (existing.status === GuestTicketStatus.WAITING_ON_GUEST) {
       await this.prisma.guestTicket.update({

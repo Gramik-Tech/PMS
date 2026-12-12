@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEnum,
   IsOptional,
   IsString,
@@ -34,4 +35,9 @@ export class AddSupportTicketCommentDto {
   @MinLength(2)
   @MaxLength(4000)
   body!: string;
+}
+
+export class SupportTicketTypingDto {
+  @IsBoolean()
+  typing!: boolean;
 }

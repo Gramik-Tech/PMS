@@ -9,6 +9,11 @@ export type GuestTicketStatus =
   | 'RESOLVED'
   | 'CLOSED';
 
+export type TicketTypingPeer = {
+  party: 'guest' | 'staff';
+  name: string;
+};
+
 export type GuestTicket = {
   id: string;
   ticketNumber: string;
@@ -25,6 +30,7 @@ export type GuestTicket = {
   updatedAt: string;
   resolvedAt: string | null;
   commentCount?: number;
+  typing?: TicketTypingPeer[];
   comments?: Array<{
     id: string;
     body: string;
@@ -164,6 +170,14 @@ export function addGuestTicketComment(guestToken: string, id: string, body: stri
   return guestFetch<GuestTicket>(
     `/guest/tickets/${id}/comments`,
     { method: 'POST', body: JSON.stringify({ body }) },
+    guestToken,
+  );
+}
+
+export function setGuestTicketTyping(guestToken: string, id: string, typing: boolean) {
+  return guestFetch<{ success: boolean; typing: TicketTypingPeer[] }>(
+    `/guest/tickets/${id}/typing`,
+    { method: 'POST', body: JSON.stringify({ typing }) },
     guestToken,
   );
 }

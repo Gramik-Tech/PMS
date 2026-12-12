@@ -14,6 +14,7 @@ import { RequirePermissions } from '../../common/decorators/permissions.decorato
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import {
   AddSupportTicketCommentDto,
+  SupportTicketTypingDto,
   UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
 import { SupportTicketsService } from './support-tickets.service';
@@ -72,6 +73,16 @@ export class SupportTicketsController {
     @Body() dto: AddSupportTicketCommentDto,
   ) {
     return this.supportTickets.addComment(user, id, dto);
+  }
+
+  @Post('tickets/:id/typing')
+  @RequirePermissions(PermissionKey.TICKETS_READ)
+  setTyping(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: SupportTicketTypingDto,
+  ) {
+    return this.supportTickets.setTyping(user, id, Boolean(dto.typing));
   }
 
   @Post('tickets/:id/timer/start')

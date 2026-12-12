@@ -72,6 +72,16 @@ export function commentSupportTicket(id: string, body: string) {
   });
 }
 
+export function setSupportTicketTyping(id: string, typing: boolean) {
+  return api<{ success: boolean; typing: Array<{ party: string; name: string }> }>(
+    `/support/tickets/${id}/typing`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ typing }),
+    },
+  );
+}
+
 export function fetchSupportAssignees() {
   return api<SupportAssignee[]>('/support/tickets/assignees');
 }

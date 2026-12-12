@@ -13,6 +13,7 @@ import {
   AddGuestTicketCommentDto,
   CreateGuestTicketDto,
   RequestGuestOtpDto,
+  TicketTypingDto,
   VerifyGuestOtpDto,
 } from './dto/guest-ticket.dto';
 import { GuestTicketsService } from './guest-tickets.service';
@@ -117,6 +118,21 @@ export class GuestTicketsController {
       extractGuestToken(authorization, guestHeader),
       id,
       dto,
+    );
+  }
+
+  @Post('tickets/:id/typing')
+  @Throttle({ default: { ttl: 10_000, limit: 40 } })
+  setTyping(
+    @Param('id') id: string,
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-guest-token') guestHeader: string | undefined,
+    @Body() dto: TicketTypingDto,
+  ) {
+    return this.guestTickets.setTyping(
+      extractGuestToken(authorization, guestHeader),
+      id,
+      Boolean(dto.typing),
     );
   }
 }

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EmptyState,
   PageHeader,
@@ -15,6 +15,7 @@ import {
   fetchSupportStats,
   fetchSupportTicket,
   fetchSupportTickets,
+  setSupportTicketTyping,
   startSupportTicketTimer,
   stopSupportTicketTimer,
   SupportAssignee,
@@ -29,6 +30,7 @@ import {
   statusClass,
   statusLabel,
 } from './ticketUi';
+import { useTicketLiveChat } from './useTicketLiveChat';
 
 type Mode = 'all' | 'assigned';
 
@@ -149,6 +151,37 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     }
   }
 
+  const pollActive = useCallback(async () => {
+    if (!active?.id) return;
+    const ticket = await fetchSupportTicket(active.id);
+    setActive((prev) => {
+      if (!prev || prev.id !== ticket.id) return prev;
+      return ticket;
+    });
+  }, [active?.id]);
+
+  const publishTyping = useCallback(
+    async (typing: boolean) => {
+      if (!active?.id) return;
+      try {
+        await setSupportTicketTyping(active.id, typing);
+      } catch {
+        /* ignore */
+      }
+    },
+    [active?.id],
+  );
+
+  useTicketLiveChat({
+    enabled: Boolean(active),
+    ticketId: active?.id,
+    onPoll: pollActive,
+    onTyping: publishTyping,
+    replyText: reply,
+  });
+
+  const peerTyping = (active?.typing || []).filter((t) => t.party === 'guest');
+
   async function saveAssign() {
     if (!active || !canAssign) return;
     try {
@@ -185,6 +218,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     }
     setReplyBusy(true);
     try {
+      void setSupportTicketTyping(active.id, false);
       const ticket = await commentSupportTicket(active.id, body);
       setActive(ticket);
       setReply('');
@@ -614,6 +648,11 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                     </div>
                   ))
                 )}
+              </div>
+              <div className="tk-typing" aria-live="polite">
+                {peerTyping.length > 0
+                  ? `${peerTyping.map((t) => t.name).join(', ')} is typing…`
+                  : '\u00a0'}
               </div>
             </div>
 

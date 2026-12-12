@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsOptional,
@@ -60,4 +61,9 @@ export class AddGuestTicketCommentDto {
   @MinLength(2)
   @MaxLength(4000)
   body!: string;
+}
+
+export class TicketTypingDto {
+  @IsBoolean()
+  typing!: boolean;
 }
