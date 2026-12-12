@@ -172,9 +172,16 @@ export function IncomingGuestCallOverlay() {
           <div className="tk-mono text-[var(--accent)]">
             {incoming?.ticketNumber || remoteCall?.ticketNumber || 'Support call'}
           </div>
-          <h3>{incoming?.title || remoteCall?.title || 'Incoming audio call'}</h3>
-          <p>
-            {incoming?.callerName || remoteCall?.callerName || 'Support team'} is calling you
+          <h3 className="tk-incoming-caller">
+            {incoming?.callerName || remoteCall?.callerName || 'Support team'}
+          </h3>
+          <p className="tk-incoming-calling">
+            {incoming?.callerTitle || remoteCall?.callerTitle || 'Support'}
+            {' · '}
+            Calling
+          </p>
+          <p className="tk-incoming-ticket-title">
+            {incoming?.title || remoteCall?.title || 'Incoming audio call'}
           </p>
         </div>
         <TicketAudioCall
@@ -182,6 +189,8 @@ export function IncomingGuestCallOverlay() {
           error={audioCall.error}
           muted={audioCall.muted}
           peerName={incoming?.callerName || remoteCall?.callerName}
+          peerTitle={incoming?.callerTitle || remoteCall?.callerTitle}
+          hideIdleButton
           remoteAudioRef={audioCall.remoteAudioRef}
           onCall={() => undefined}
           onAccept={() => void audioCall.acceptCall()}

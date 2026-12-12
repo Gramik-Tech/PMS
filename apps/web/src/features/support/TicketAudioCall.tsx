@@ -6,6 +6,8 @@ type Props = {
   error: string | null;
   muted: boolean;
   peerName?: string | null;
+  peerTitle?: string | null;
+  hideIdleButton?: boolean;
   remoteAudioRef: RefObject<HTMLAudioElement | null>;
   onCall: () => void;
   onAccept: () => void;
@@ -19,6 +21,8 @@ export function TicketAudioCall({
   error,
   muted,
   peerName,
+  peerTitle,
+  hideIdleButton,
   remoteAudioRef,
   onCall,
   onAccept,
@@ -34,8 +38,10 @@ export function TicketAudioCall({
       {ui === 'incoming' ? (
         <div className="tk-call-banner is-incoming">
           <div>
-            <strong>Incoming audio call</strong>
-            <div className="tk-call-sub">{peerName || 'Peer'} is calling…</div>
+            <strong className="tk-call-caller-name">{peerName || 'Support'}</strong>
+            <div className="tk-call-sub">
+              {peerTitle ? `${peerTitle} · Calling` : 'Calling…'}
+            </div>
           </div>
           <div className="tk-call-actions">
             <button type="button" className="btn btn-primary btn-sm" onClick={onAccept}>
@@ -78,7 +84,7 @@ export function TicketAudioCall({
       {ui === 'ended' ? <div className="tk-call-note">Call ended</div> : null}
       {error ? <div className="tk-call-error">{error}</div> : null}
 
-      {ui === 'idle' || ui === 'ended' ? (
+      {!hideIdleButton && (ui === 'idle' || ui === 'ended') ? (
         <button type="button" className="tk-call-btn" onClick={onCall}>
           <span className="tk-call-btn-icon" aria-hidden>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">

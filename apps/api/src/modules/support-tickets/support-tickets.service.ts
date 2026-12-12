@@ -268,9 +268,13 @@ export class SupportTicketsService {
     if (!ticket) throw new NotFoundException('Ticket not found');
     const me = await this.prisma.user.findUnique({
       where: { id: user.userId },
-      select: { fullName: true },
+      select: {
+        fullName: true,
+        employeeProfile: { select: { designation: true } },
+      },
     });
     const name = me?.fullName || user.email?.split('@')[0] || 'Support';
+    const title = me?.employeeProfile?.designation || null;
 
     try {
       switch (dto.action) {
@@ -286,6 +290,7 @@ export class SupportTicketsService {
             caller: 'staff',
             callerUserId: user.userId,
             callerName: name,
+            callerTitle: title,
             callee: 'guest',
             guestEmail: ticket.email,
             offer: dto.sdp,

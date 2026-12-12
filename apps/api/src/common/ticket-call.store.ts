@@ -18,6 +18,8 @@ export type CallSession = {
   caller: CallParty;
   callerUserId: string | null;
   callerName: string;
+  /** e.g. IT Head — shown on ring UI */
+  callerTitle: string | null;
   callee: CallParty;
   calleeUserId: string | null;
   /** Ticket creator email when callee is guest. */
@@ -52,6 +54,7 @@ function idleView() {
     caller: null as CallParty | null,
     callerUserId: null as string | null,
     callerName: null as string | null,
+    callerTitle: null as string | null,
     callee: null as CallParty | null,
     calleeUserId: null as string | null,
     offer: null as SdpPayload | null,
@@ -96,6 +99,7 @@ export function getTicketCall(
     caller: s.caller,
     callerUserId: s.callerUserId,
     callerName: s.callerName,
+    callerTitle: s.callerTitle,
     callee: s.callee,
     calleeUserId: s.calleeUserId,
     offer: s.offer,
@@ -113,6 +117,7 @@ export function inviteTicketCall(opts: {
   caller: CallParty;
   callerUserId?: string | null;
   callerName: string;
+  callerTitle?: string | null;
   callee: CallParty;
   calleeUserId?: string | null;
   guestEmail?: string | null;
@@ -136,6 +141,7 @@ export function inviteTicketCall(opts: {
     caller: opts.caller,
     callerUserId: opts.callerUserId || null,
     callerName: opts.callerName || (opts.caller === 'staff' ? 'Support' : 'Guest'),
+    callerTitle: opts.callerTitle?.trim() || null,
     callee: opts.callee,
     calleeUserId: opts.calleeUserId || null,
     guestEmail: opts.guestEmail?.trim().toLowerCase() || null,
@@ -193,6 +199,7 @@ export function endTicketCall(ticketId: string) {
     caller: s.caller,
     callerUserId: s.callerUserId,
     callerName: s.callerName,
+    callerTitle: s.callerTitle,
     callee: s.callee,
     calleeUserId: s.calleeUserId,
     offer: null,

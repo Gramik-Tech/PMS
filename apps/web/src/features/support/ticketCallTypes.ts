@@ -8,6 +8,7 @@ export type TicketCallState = {
   caller: TicketCallParty | null;
   callerUserId?: string | null;
   callerName: string | null;
+  callerTitle?: string | null;
   callee?: TicketCallParty | null;
   calleeUserId?: string | null;
   offer: { type: string; sdp: string } | null;
