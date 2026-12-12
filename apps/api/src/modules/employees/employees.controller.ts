@@ -1,9 +1,25 @@
-import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { PermissionKey } from '@pms/shared';
 import { EmployeesService } from './employees.service';
-import { CreateEmployeeDto, UpdateEmployeeDto } from './dto/employee.dto';
+import {
+  CreateEmployeeDto,
+  DayLeaveQueryDto,
+  UpdateEmployeeDto,
+  UpsertDayLeaveDto,
+} from './dto/employee.dto';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @Controller('employees')
 @UseGuards(PermissionsGuard)
@@ -20,6 +36,29 @@ export class EmployeesController {
   @RequirePermissions(PermissionKey.EMPLOYEES_WRITE)
   create(@Body() dto: CreateEmployeeDto) {
     return this.employees.create(dto);
+  }
+
+  /** Planning-only day leaves for a date (not HR attendance). */
+  @Get('day-leaves')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  listDayLeaves(@Query() query: DayLeaveQueryDto) {
+    return this.employees.listDayLeaves(query.date);
+  }
+
+  @Post(':id/day-leave')
+  @RequirePermissions(PermissionKey.EMPLOYEES_WRITE)
+  upsertDayLeave(
+    @Param('id') id: string,
+    @Body() dto: UpsertDayLeaveDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.employees.upsertDayLeave(id, dto, user.userId);
+  }
+
+  @Delete(':id/day-leave')
+  @RequirePermissions(PermissionKey.EMPLOYEES_WRITE)
+  removeDayLeave(@Param('id') id: string, @Query('date') date?: string) {
+    return this.employees.removeDayLeave(id, date);
   }
 
   @Get(':id')

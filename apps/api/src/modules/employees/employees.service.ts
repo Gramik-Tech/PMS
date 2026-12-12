@@ -4,9 +4,31 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { EmployeeLocation, SystemRole, TaskStatus } from '@prisma/client';
+import {
+  EmployeeDayLeaveType,
+  EmployeeLocation,
+  SystemRole,
+  TaskStatus,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateEmployeeDto, UpdateEmployeeDto } from './dto/employee.dto';
+import { formatIstDate } from '../kpis/kpi-dashboard.util';
+import {
+  CreateEmployeeDto,
+  UpdateEmployeeDto,
+  UpsertDayLeaveDto,
+} from './dto/employee.dto';
+
+function toLeaveDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function leaveDateToStr(value: Date): string {
+  const y = value.getUTCFullYear();
+  const m = String(value.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(value.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 @Injectable()
 export class EmployeesService {
@@ -205,5 +227,87 @@ export class EmployeesService {
         department: true,
       },
     });
+  }
+
+  async listDayLeaves(date?: string) {
+    const dateStr =
+      date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : formatIstDate(new Date());
+    const leaveDate = toLeaveDate(dateStr);
+    const rows = await this.prisma.employeeDayLeave.findMany({
+      where: { leaveDate },
+      include: {
+        employee: {
+          select: {
+            id: true,
+            employeeCode: true,
+            user: { select: { fullName: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return {
+      date: dateStr,
+      items: rows.map((r) => ({
+        id: r.id,
+        employeeId: r.employeeId,
+        employeeName: r.employee.user.fullName,
+        employeeCode: r.employee.employeeCode,
+        date: leaveDateToStr(r.leaveDate),
+        leaveType: r.leaveType,
+        reason: r.reason,
+        createdById: r.createdById,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async upsertDayLeave(employeeId: string, dto: UpsertDayLeaveDto, createdById: string) {
+    await this.get(employeeId);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dto.date)) {
+      throw new BadRequestException('date must be YYYY-MM-DD');
+    }
+    const leaveDate = toLeaveDate(dto.date);
+    const leaveType = dto.leaveType || EmployeeDayLeaveType.FULL_DAY;
+    const row = await this.prisma.employeeDayLeave.upsert({
+      where: {
+        employeeId_leaveDate: { employeeId, leaveDate },
+      },
+      create: {
+        employeeId,
+        leaveDate,
+        leaveType,
+        reason: dto.reason?.trim() || null,
+        createdById,
+      },
+      update: {
+        leaveType,
+        reason: dto.reason?.trim() || null,
+      },
+    });
+    return {
+      id: row.id,
+      employeeId: row.employeeId,
+      date: leaveDateToStr(row.leaveDate),
+      leaveType: row.leaveType,
+      reason: row.reason,
+      createdById: row.createdById,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  async removeDayLeave(employeeId: string, date?: string) {
+    await this.get(employeeId);
+    const dateStr =
+      date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : formatIstDate(new Date());
+    const leaveDate = toLeaveDate(dateStr);
+    const existing = await this.prisma.employeeDayLeave.findUnique({
+      where: { employeeId_leaveDate: { employeeId, leaveDate } },
+    });
+    if (!existing) throw new NotFoundException('Leave not found for this date');
+    await this.prisma.employeeDayLeave.delete({
+      where: { id: existing.id },
+    });
+    return { ok: true, employeeId, date: dateStr };
   }
 }

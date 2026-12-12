@@ -88,6 +88,11 @@ enum GuestOtpPurpose {
   OPEN_TICKETS
 }
 
+enum EmployeeDayLeaveType {
+  FULL_DAY
+  HALF_DAY
+}
+
 enum KpiCategory {
   DELIVERY
   QUALITY
@@ -161,6 +166,7 @@ model User {
   devices          MonitoringDevice[]
   assignedGuestTickets GuestTicket[]        @relation("GuestTicketAssignee")
   guestTicketComments  GuestTicketComment[] @relation("GuestTicketCommentAuthor")
+  dayLeavesCreated     EmployeeDayLeave[]   @relation("DayLeaveCreatedBy")
 
   @@index([deletedAt])
 }
@@ -262,11 +268,32 @@ model EmployeeProfile {
   dailySummaries   MonitoringDailySummary[]
   kpiAssignments   KpiAssignment[]
   checkIns         WorkCheckIn[]
+  dayLeaves        EmployeeDayLeave[]
 
   @@index([departmentId])
   @@index([status])
   @@index([location])
   @@index([deletedAt])
+}
+
+/// Planning-only day leave (not HR/payroll attendance).
+model EmployeeDayLeave {
+  id         String               @id @default(cuid())
+  employeeId String
+  /// Calendar date in Asia/Kolkata (stored as UTC midnight of that IST date).
+  leaveDate  DateTime             @db.Date
+  leaveType  EmployeeDayLeaveType @default(FULL_DAY)
+  reason     String?
+  createdById String?
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  employee  EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdBy User?           @relation("DayLeaveCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, leaveDate])
+  @@index([leaveDate])
+  @@index([employeeId, leaveDate])
 }
 
 model Project {

@@ -6,9 +6,15 @@ import {
   IsDateString,
   MinLength,
   IsObject,
+  Matches,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { EmployeeLocation, EmployeeStatus, SystemRole } from '@prisma/client';
+import {
+  EmployeeDayLeaveType,
+  EmployeeLocation,
+  EmployeeStatus,
+  SystemRole,
+} from '@prisma/client';
 
 export class CreateEmployeeDto {
   @IsEmail()
@@ -97,4 +103,25 @@ export class UpdateEmployeeDto {
 
   @IsOptional()
   isActive?: boolean;
+}
+
+export class UpsertDayLeaveDto {
+  /** YYYY-MM-DD (Asia/Kolkata calendar day). */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date!: string;
+
+  @IsOptional()
+  @IsEnum(EmployeeDayLeaveType)
+  leaveType?: EmployeeDayLeaveType;
+
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
+export class DayLeaveQueryDto {
+  /** YYYY-MM-DD (Asia/Kolkata calendar day). Defaults to today IST. */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date?: string;
 }

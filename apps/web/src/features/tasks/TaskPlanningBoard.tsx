@@ -71,6 +71,8 @@ type EmpCard = {
   lockSec: number;
   running: number;
   completed: number;
+  leaveType: string | null;
+  leaveReason: string | null;
 };
 
 type Props = {
@@ -169,7 +171,7 @@ export function TaskPlanningBoard({
   const { push } = useToast();
   const { hasPermission, isEmployeeOnly } = useAuth();
   const canAssign = hasPermission('tasks.assign') || hasPermission('tasks.write');
-  const canManageLeave = hasPermission('employees.write') || hasPermission('tasks.assign');
+  const canManageLeave = hasPermission('employees.write');
   const canReadEmployees = hasPermission('employees.read');
 
   const [profiles, setProfiles] = useState<EmpProfile[]>([]);
@@ -183,9 +185,14 @@ export function TaskPlanningBoard({
   const [leaveModal, setLeaveModal] = useState<{
     employeeId: string;
     name: string;
+    hasWork: boolean;
   } | null>(null);
-  const [leaveType, setLeaveType] = useState<'FULL' | 'HALF'>('FULL');
+  const [leaveType, setLeaveType] = useState<'FULL_DAY' | 'HALF_DAY'>('FULL_DAY');
   const [leaveReason, setLeaveReason] = useState('');
+  const [leaveBusy, setLeaveBusy] = useState(false);
+  const [leavesByEmp, setLeavesByEmp] = useState<
+    Map<string, { leaveType: string; reason: string | null }>
+  >(new Map());
 
   const [assignModal, setAssignModal] = useState<{
     employeeId: string;
@@ -198,6 +205,26 @@ export function TaskPlanningBoard({
   });
   const [assignBusy, setAssignBusy] = useState(false);
 
+  async function loadLeaves(date: string) {
+    try {
+      const data = await api<{
+        date: string;
+        items: Array<{
+          employeeId: string;
+          leaveType: string;
+          reason: string | null;
+        }>;
+      }>(`/employees/day-leaves?date=${encodeURIComponent(date)}`);
+      const map = new Map<string, { leaveType: string; reason: string | null }>();
+      for (const row of data.items) {
+        map.set(row.employeeId, { leaveType: row.leaveType, reason: row.reason });
+      }
+      setLeavesByEmp(map);
+    } catch {
+      setLeavesByEmp(new Map());
+    }
+  }
+
   useEffect(() => {
     if (!canReadEmployees) {
       setProfiles([]);
@@ -207,6 +234,10 @@ export function TaskPlanningBoard({
       .then(setProfiles)
       .catch(() => setProfiles([]));
   }, [canReadEmployees]);
+
+  useEffect(() => {
+    void loadLeaves(planDate);
+  }, [planDate, planning?.generatedAt]);
 
   const generatedAtMs = planning ? new Date(planning.generatedAt).getTime() : undefined;
 
@@ -258,8 +289,10 @@ export function TaskPlanningBoard({
       );
       const running = items.filter((i) => i.isTimerActive).length;
       const completed = items.filter((i) => isCompletedStatus(i.status)).length;
+      const leave = leavesByEmp.get(e.id);
       let availability: Availability = 'FREE';
-      if (items.length === 0) availability = 'FREE';
+      if (leave) availability = 'ON_LEAVE';
+      else if (items.length === 0) availability = 'FREE';
       else if (items.every((i) => isCompletedStatus(i.status))) availability = 'ALL_COMPLETED';
       else availability = 'ASSIGNED';
 
@@ -276,6 +309,8 @@ export function TaskPlanningBoard({
         lockSec,
         running,
         completed,
+        leaveType: leave?.leaveType || null,
+        leaveReason: leave?.reason || null,
       };
     });
 
@@ -294,6 +329,7 @@ export function TaskPlanningBoard({
     availFilter,
     now,
     generatedAtMs,
+    leavesByEmp,
   ]);
 
   const sortedCards = useMemo(() => {
@@ -396,14 +432,46 @@ export function TaskPlanningBoard({
     }
   }
 
-  function confirmLeave() {
-    // No persistent leave API exists — do not fake with localStorage.
-    push(
-      'Mark On Leave needs a backend leave API (not available yet). Approval required before enabling.',
-    );
-    setLeaveModal(null);
-    setLeaveReason('');
-    setLeaveType('FULL');
+  async function confirmLeave() {
+    if (!leaveModal) return;
+    setLeaveBusy(true);
+    try {
+      await api(`/employees/${leaveModal.employeeId}/day-leave`, {
+        method: 'POST',
+        body: JSON.stringify({
+          date: planDate,
+          leaveType,
+          reason: leaveReason.trim() || undefined,
+        }),
+      });
+      push(`${leaveModal.name} marked on leave`);
+      setLeaveModal(null);
+      setLeaveReason('');
+      setLeaveType('FULL_DAY');
+      await loadLeaves(planDate);
+      onRefresh();
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Could not mark leave');
+    } finally {
+      setLeaveBusy(false);
+    }
+  }
+
+  async function removeLeave(employeeId: string, name: string) {
+    setLeaveBusy(true);
+    try {
+      await api(
+        `/employees/${employeeId}/day-leave?date=${encodeURIComponent(planDate)}`,
+        { method: 'DELETE' },
+      );
+      push(`Leave removed for ${name}`);
+      await loadLeaves(planDate);
+      onRefresh();
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Could not remove leave');
+    } finally {
+      setLeaveBusy(false);
+    }
   }
 
   const filteredFlatItems = useMemo(() => {
@@ -640,22 +708,51 @@ export function TaskPlanningBoard({
                         {availabilityLabel(card.availability)}
                       </span>
                       <div className="plan-emp-stats">
-                        <span>{card.taskCount} Tasks</span>
-                        <span>{card.ticketCount} Ticket{card.ticketCount === 1 ? '' : 's'}</span>
-                        <span className="tabular-nums">{formatHms(card.lockSec)} hrs</span>
+                        {card.availability === 'ON_LEAVE' ? (
+                          <span>
+                            {card.leaveType === 'HALF_DAY' ? 'Half Day' : 'Full Day'}
+                            {card.leaveReason ? ` · ${card.leaveReason}` : ' · Leave'}
+                          </span>
+                        ) : (
+                          <>
+                            <span>{card.taskCount} Tasks</span>
+                            <span>
+                              {card.ticketCount} Ticket{card.ticketCount === 1 ? '' : 's'}
+                            </span>
+                            <span className="tabular-nums">
+                              {formatHms(card.lockSec)} hrs
+                            </span>
+                          </>
+                        )}
                       </div>
                     </button>
                     <div className="plan-emp-actions">
                       {canManageLeave && !isEmployeeOnly ? (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() =>
-                            setLeaveModal({ employeeId: card.id, name: card.name })
-                          }
-                        >
-                          Mark On Leave
-                        </button>
+                        card.availability === 'ON_LEAVE' ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ color: '#b91c1c' }}
+                            disabled={leaveBusy}
+                            onClick={() => void removeLeave(card.id, card.name)}
+                          >
+                            Remove Leave
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() =>
+                              setLeaveModal({
+                                employeeId: card.id,
+                                name: card.name,
+                                hasWork: card.items.length > 0,
+                              })
+                            }
+                          >
+                            Mark On Leave
+                          </button>
+                        )
                       ) : null}
                       {canAssign && !isEmployeeOnly ? (
                         <button
@@ -846,19 +943,23 @@ export function TaskPlanningBoard({
             <p className="text-sm text-[var(--text-muted)] mt-1">
               {leaveModal.name} · {planDate}
             </p>
-            <div className="mt-3 rounded-lg border border-amber-300/60 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 text-sm">
-              Persistent leave API is not available yet. Confirming will not save leave until
-              backend approval.
-            </div>
+            {leaveModal.hasWork ? (
+              <div className="mt-3 rounded-lg border border-amber-300/60 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 text-sm">
+                This employee already has assigned tasks/tickets for this date. Leave will be
+                marked without removing that work.
+              </div>
+            ) : null}
             <label className="tk-field mt-3">
               <span>Leave type</span>
               <select
                 className="input"
                 value={leaveType}
-                onChange={(e) => setLeaveType(e.target.value as 'FULL' | 'HALF')}
+                onChange={(e) =>
+                  setLeaveType(e.target.value as 'FULL_DAY' | 'HALF_DAY')
+                }
               >
-                <option value="FULL">Full Day</option>
-                <option value="HALF">Half Day</option>
+                <option value="FULL_DAY">Full Day</option>
+                <option value="HALF_DAY">Half Day</option>
               </select>
             </label>
             <label className="tk-field mt-2">
@@ -871,10 +972,20 @@ export function TaskPlanningBoard({
               />
             </label>
             <div className="flex gap-2 mt-4">
-              <button type="button" className="btn btn-primary" onClick={confirmLeave}>
-                Confirm Leave
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={leaveBusy}
+                onClick={() => void confirmLeave()}
+              >
+                {leaveBusy ? 'Saving…' : 'Confirm Leave'}
               </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setLeaveModal(null)}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={leaveBusy}
+                onClick={() => setLeaveModal(null)}
+              >
                 Cancel
               </button>
             </div>
