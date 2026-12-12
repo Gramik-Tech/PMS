@@ -104,7 +104,7 @@ export class GuestTicketsService {
   }
 
   private issueGuestToken(email: string, purpose: GuestOtpPurpose) {
-    const expiresIn = this.config.get('JWT_GUEST_EXPIRES_IN', '30m');
+    const expiresIn = this.config.get('JWT_GUEST_EXPIRES_IN', '14d');
     const token = this.jwt.sign(
       { typ: 'guest', email, purpose } satisfies GuestTokenPayload,
       { secret: this.guestSecret(), expiresIn },

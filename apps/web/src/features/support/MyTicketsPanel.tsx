@@ -11,6 +11,7 @@ import {
   signalGuestTicketCall,
   TICKET_CATEGORIES,
 } from './guestApi';
+import { touchGuestSession } from './guestSession';
 import { TechTeamStatusPanel } from './TechTeamStatusPanel';
 import { TicketAudioCall } from './TicketAudioCall';
 import {
@@ -63,6 +64,7 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
         list.map((t) => (openId === t.id ? { ...t, unreadCount: 0 } : t)),
       );
       setStats(st);
+      touchGuestSession();
     } catch (err) {
       if (opts?.quiet) return;
       const msg = err instanceof Error ? err.message : 'Failed to load tickets';
