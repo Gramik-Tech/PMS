@@ -287,6 +287,16 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     );
   }, [mineOnly, items, scheduleFilter, statusFilter]);
 
+  const listTasks = useMemo(() => {
+    const source = mineOnly ? filteredMyTasks : items;
+    return [...source].sort((a, b) => {
+      const aRun = Boolean(activeSession(a));
+      const bRun = Boolean(activeSession(b));
+      if (aRun === bRun) return 0;
+      return aRun ? -1 : 1;
+    });
+  }, [mineOnly, filteredMyTasks, items]);
+
   const myScheduleOptions = useMemo((): SegmentOption<ScheduleFilter>[] => {
     const today = todayIst();
     const counts = {
@@ -658,7 +668,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
 
           {view === 'list' || mineOnly ? (
             <div className="card table-card tasks-table-card">
-              {(mineOnly ? filteredMyTasks : items).length === 0 ? (
+              {listTasks.length === 0 ? (
                 <EmptyState
                   title={
                     mineOnly && !myEmployeeId
@@ -705,21 +715,14 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {(mineOnly ? filteredMyTasks : items).map((t) => {
+                    {listTasks.map((t) => {
                       const running = activeSession(t);
                       const elapsed = liveElapsedSec(t, now);
                       const isDone = t.status === 'COMPLETED';
                       return (
                         <tr
                           key={t.id}
-                          style={
-                            running
-                              ? {
-                                  background:
-                                    'color-mix(in srgb, var(--accent-soft) 70%, transparent)',
-                                }
-                              : undefined
-                          }
+                          className={running ? 'table-row-running' : undefined}
                         >
                           <td className="tabular-nums text-xs whitespace-nowrap">
                             {t.taskNumber || '—'}

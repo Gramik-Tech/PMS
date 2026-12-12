@@ -262,6 +262,25 @@ textarea {
   background: color-mix(in srgb, var(--accent-soft) 75%, transparent);
 }
 
+.table tbody tr.table-row-running td {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 22%, var(--accent-soft)) 0%,
+    color-mix(in srgb, var(--accent-soft) 85%, transparent) 48%,
+    transparent 72%
+  );
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.table tbody tr.table-row-running:hover td {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 28%, var(--accent-soft)) 0%,
+    color-mix(in srgb, var(--accent-soft) 95%, transparent) 48%,
+    color-mix(in srgb, var(--accent-soft) 40%, transparent) 100%
+  );
+}
+
 .table tbody tr:last-child td {
   border-bottom: 0;
 }
