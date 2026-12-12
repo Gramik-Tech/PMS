@@ -118,11 +118,7 @@ export function countEligibleWorkingDays(
   return count;
 }
 
-/**
- * Display target: eligible working days × 8h.
- * Weekly offs come from missing keys on the employee's workSchedule (not hardcoded Sat/Sun).
- * Holidays / leave are not subtracted — no company holiday calendar API exists.
- */
+/** Display target: eligible schedule weekdays × 8h. */
 export function targetHoursForRange(
   schedule: WorkSchedule | null | undefined,
   fromIso: string,

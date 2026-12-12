@@ -396,13 +396,6 @@ export function EmployeesPage() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-muted)]">
-        Targets = eligible work-schedule weekdays × 8h (Asia/Kolkata). Weekly offs follow each
-        employee&apos;s schedule — not hardcoded weekends. No holiday calendar API is available, so
-        holidays and planning day-leave are not subtracted from targets. Lock hours and ranking use
-        recorded timer hours from existing KPI APIs.
-      </div>
-
       {loading && rows.length === 0 ? (
         <div className="text-[var(--text-muted)]">Loading employees…</div>
       ) : (
