@@ -924,4 +924,27 @@ export class WorkforceLiveService {
       timesheet,
     };
   }
+
+  /** Public Support Desk board — names + live work status only (no emails / ids for actions). */
+  async publicTechTeamStatus() {
+    const overview = await this.overview({});
+    return {
+      generatedAt: overview.generatedAt,
+      date: overview.date,
+      timezone: overview.timezone,
+      members: overview.employees.map((e) => ({
+        id: e.id,
+        fullName: e.fullName,
+        designation: e.designation,
+        department: e.department,
+        availability: e.availability,
+        availabilityLabel: e.availabilityLabel,
+        currentProject: e.currentProject,
+        currentWorkTitle: e.currentWork?.title || null,
+        currentWorkKind: e.currentWork?.kind || null,
+        isTimerActive: e.isTimerActive,
+        timerStartedAt: e.timerStartedAt,
+      })),
+    };
+  }
 }

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/public.decorator';
+import { WorkforceLiveService } from '../dashboard/workforce-live.service';
 import {
   AddGuestTicketCommentDto,
   CreateGuestTicketDto,
@@ -27,7 +28,17 @@ function extractGuestToken(authorization?: string, guestToken?: string) {
 @Public()
 @Controller('guest')
 export class GuestTicketsController {
-  constructor(private guestTickets: GuestTicketsService) {}
+  constructor(
+    private guestTickets: GuestTicketsService,
+    private workforceLive: WorkforceLiveService,
+  ) {}
+
+  /** Public Tech Team Status board for Support Desk guests (My Ticket / landing). */
+  @Get('tech-team-status')
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  techTeamStatus() {
+    return this.workforceLive.publicTechTeamStatus();
+  }
 
   @Post('otp/request')
   @Throttle({ default: { ttl: 60_000, limit: 8 } })

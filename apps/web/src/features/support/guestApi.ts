@@ -44,6 +44,33 @@ export type GuestTicketStats = {
   closed: number;
 };
 
+export type TechTeamMember = {
+  id: string;
+  fullName: string;
+  designation: string | null;
+  department: string | null;
+  availability:
+    | 'WORKING_TASK'
+    | 'WORKING_TICKET'
+    | 'ASSIGNED'
+    | 'FREE'
+    | 'COMPLETED'
+    | 'ON_LEAVE';
+  availabilityLabel: string;
+  currentProject: string | null;
+  currentWorkTitle: string | null;
+  currentWorkKind: 'TASK' | 'TICKET' | null;
+  isTimerActive: boolean;
+  timerStartedAt: string | null;
+};
+
+export type TechTeamStatusResponse = {
+  generatedAt: string;
+  date: string;
+  timezone: string;
+  members: TechTeamMember[];
+};
+
 async function guestFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -139,6 +166,10 @@ export function addGuestTicketComment(guestToken: string, id: string, body: stri
     { method: 'POST', body: JSON.stringify({ body }) },
     guestToken,
   );
+}
+
+export function fetchTechTeamStatus() {
+  return guestFetch<TechTeamStatusResponse>('/guest/tech-team-status', { method: 'GET' });
 }
 
 export const TICKET_CATEGORIES = [

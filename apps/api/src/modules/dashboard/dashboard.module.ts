@@ -8,5 +8,6 @@ import { AuthModule } from '../auth/auth.module';
   imports: [AuthModule],
   controllers: [DashboardController],
   providers: [DashboardService, WorkforceLiveService],
+  exports: [WorkforceLiveService],
 })
 export class DashboardModule {}

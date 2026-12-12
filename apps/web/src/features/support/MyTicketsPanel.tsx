@@ -9,6 +9,7 @@ import {
   listGuestTickets,
   TICKET_CATEGORIES,
 } from './guestApi';
+import { TechTeamStatusPanel } from './TechTeamStatusPanel';
 import {
   formatTicketDate,
   priorityClass,
@@ -133,6 +134,8 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
         />
         <Stat label="Closed" value={stats?.closed ?? 0} tone="muted" icon={<CloseMini />} />
       </div>
+
+      <TechTeamStatusPanel />
 
       <div className="tk-table-card">
         <div className="tk-table-toolbar">

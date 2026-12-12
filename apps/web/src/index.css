@@ -3929,6 +3929,20 @@ textarea {
   border-color: #15803d !important;
 }
 
+.dev-live__project-plain {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tech-team-status {
+  margin-bottom: 0.15rem;
+}
+
+.tk-panel .tech-team-status {
+  margin-top: 0.15rem;
+  margin-bottom: 0.85rem;
+}
+
 @keyframes live-pulse {
   0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
   50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 8%, transparent); }
