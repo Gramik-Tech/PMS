@@ -19,7 +19,6 @@ import {
 } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatHoursHm, initials } from '../employees/employeeUtils';
-import { DeveloperLiveStatus } from './DeveloperLiveStatus';
 import { WorkforceEmployeeDrawer } from './WorkforceEmployeeDrawer';
 import {
   AVAILABILITY_COLORS,
@@ -344,15 +343,6 @@ export function WorkforceDashboard() {
         </div>
       ) : data ? (
         <>
-          <DeveloperLiveStatus
-            employees={visibleEmployees}
-            generatedAt={data.generatedAt}
-            nowMs={nowMs}
-            refreshing={loading}
-            onRefresh={() => void load()}
-            onSelect={setSelected}
-          />
-
           <div className="wf-summary-grid">
             <SummaryCard
               label="Total Employees"
