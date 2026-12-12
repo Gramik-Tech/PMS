@@ -2324,3 +2324,221 @@ textarea {
     width: 100%;
   }
 }
+
+/* —— Employees management dashboard —— */
+.emp-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .emp-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .emp-summary-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  .emp-summary-grid {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+}
+
+.emp-summary-card {
+  min-height: 84px;
+}
+
+.emp-date-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.emp-date-pill {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.emp-date-pill.is-active {
+  background: var(--sd-emerald);
+  border-color: var(--sd-emerald);
+  color: #fff;
+}
+
+.dark .emp-date-pill.is-active {
+  background: var(--sd-mint);
+  border-color: var(--sd-mint);
+  color: #061d2b;
+}
+
+.emp-filter-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.emp-filter-toolbar .input {
+  min-width: 140px;
+  flex: 1 1 140px;
+}
+
+.emp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.emp-tab {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0.65rem 0.9rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.emp-tab.is-active {
+  color: var(--sd-emerald);
+  border-bottom-color: var(--sd-emerald);
+}
+
+.dark .emp-tab.is-active {
+  color: var(--sd-mint);
+  border-bottom-color: var(--sd-mint);
+}
+
+.emp-person {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 160px;
+}
+
+.emp-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--sd-emerald);
+  background: var(--accent-soft);
+  flex-shrink: 0;
+}
+
+.dark .emp-avatar {
+  color: var(--sd-mint);
+}
+
+.emp-email {
+  font-size: 0.82rem;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emp-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.emp-rank-gold {
+  background: linear-gradient(145deg, #f6d365, #dda441);
+  color: #5b3b00;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #dda441 35%, transparent);
+}
+
+.emp-rank-silver {
+  background: linear-gradient(145deg, #e8eef5, #9aa7b5);
+  color: #334155;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #94a3b8 35%, transparent);
+}
+
+.emp-rank-bronze {
+  background: linear-gradient(145deg, #f0c27b, #c68642);
+  color: #5c3410;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #c68642 35%, transparent);
+}
+
+.emp-rank-num {
+  background: var(--bg-muted);
+  color: var(--text-muted);
+}
+
+.emp-rank-none {
+  color: var(--text-muted);
+  font-weight: 600;
+  width: auto;
+  background: transparent;
+}
+
+.emp-completion {
+  min-width: 88px;
+}
+
+.emp-icon-btn {
+  padding: 0.3rem 0.55rem;
+  font-size: 0.75rem;
+}
+
+.emp-table-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.emp-page-pill {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 0.45rem;
+  border-radius: 8px;
+  background: var(--sd-emerald);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.dark .emp-page-pill {
+  background: var(--sd-mint);
+  color: #061d2b;
+}
+
+.emp-table th {
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .emp-filter-toolbar .input {
+    flex: 1 1 100%;
+  }
+}

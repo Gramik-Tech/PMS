@@ -1,157 +1,456 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
+import { EmployeeDetailDrawer } from '../kpis/EmployeeDetailDrawer';
 import {
-  EmployeeTaskRow,
-  EmployeeWorkforceBoard,
-} from '../dashboard/EmployeeWorkforceBoard';
+  DatePreset,
+  FilterOptions,
+  buildQuery,
+} from '../kpis/dashboardTypes';
+import { EmployeeListTable } from './EmployeeListTable';
+import { EmployeeSummaryCards } from './EmployeeSummaryCards';
+import {
+  AvailabilityKind,
+  DayLeaveItem,
+  EmployeeListFilters,
+  EmployeeMaster,
+  KpiEmployeeItem,
+  WorkingHoursItem,
+  defaultEmployeeListFilters,
+} from './employeeTypes';
+import { buildDashboardRows, istTodayLabel } from './employeeUtils';
 
-type Workforce = {
-  total: number;
-  freeFromTask: number;
-  busyOnTask: number;
-  employeeTaskBoard: EmployeeTaskRow[];
-};
+const DATE_PRESETS: { id: DatePreset; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'yesterday', label: 'Yesterday' },
+  { id: 'this_week', label: 'This Week' },
+  { id: 'this_month', label: 'This Month' },
+  { id: 'last_week', label: 'Last Week' },
+  { id: 'last_month', label: 'Last Month' },
+  { id: 'custom', label: 'Custom Range' },
+];
+
+type TabKey = EmployeeListFilters['tab'];
 
 export function EmployeesPage() {
   const { push } = useToast();
-  const [workforce, setWorkforce] = useState<Workforce | null>(null);
-  const [search, setSearch] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({
-    fullName: '',
-    email: '',
-    password: 'Lucknow@123',
-    employeeCode: '',
-    designation: '',
-    location: 'NOIDA',
-  });
+  const { hasPermission } = useAuth();
+  const canWrite = hasPermission('employees.write');
+  const canKpi = hasPermission('kpi.read');
 
-  async function load() {
-    const data = await api<Workforce>('/dashboard/workforce');
-    setWorkforce(data);
-  }
+  const [draft, setDraft] = useState<EmployeeListFilters>(defaultEmployeeListFilters);
+  const [filters, setFilters] = useState<EmployeeListFilters>(defaultEmployeeListFilters);
+  const [masters, setMasters] = useState<EmployeeMaster[]>([]);
+  const [kpiItems, setKpiItems] = useState<KpiEmployeeItem[]>([]);
+  const [hoursItems, setHoursItems] = useState<WorkingHoursItem[]>([]);
+  const [leaveIds, setLeaveIds] = useState<Set<string>>(new Set());
+  const [rangeFrom, setRangeFrom] = useState(() => new Date().toISOString());
+  const [rangeTo, setRangeTo] = useState(() => new Date().toISOString());
+  const [rangeLabel, setRangeLabel] = useState('Today');
+  const [filterOptions, setFilterOptions] = useState<FilterOptions | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detail, setDetail] = useState<unknown>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const kpiQs = buildQuery(
+        {
+          preset: filters.preset,
+          from: filters.from,
+          to: filters.to,
+          location: filters.location,
+          employeeId: '',
+          departmentId: '',
+          projectId: filters.projectId,
+          taskStatus: '',
+          ticketStatus: '',
+        },
+        { page: 1, pageSize: 200, sortBy: 'hours' },
+      );
+
+      const todayIst = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+
+      const requests: Promise<unknown>[] = [
+        api<EmployeeMaster[]>('/employees'),
+        api<{ date: string; items: DayLeaveItem[] }>(
+          `/employees/day-leaves?date=${encodeURIComponent(todayIst)}`,
+        ),
+      ];
+
+      if (canKpi) {
+        requests.push(
+          api<{
+            items: KpiEmployeeItem[];
+            range: { from: string; to: string; label: string };
+          }>(`/kpis/dashboard/employees?${kpiQs}`),
+          api<{
+            items: WorkingHoursItem[];
+            range: { from: string; to: string; label: string };
+          }>(`/kpis/dashboard/working-hours?${kpiQs}`),
+          api<FilterOptions>(`/kpis/dashboard/filters?${kpiQs}`),
+        );
+      }
+
+      const results = await Promise.all(requests);
+      const masterList = results[0] as EmployeeMaster[];
+      const leaves = results[1] as { date: string; items: DayLeaveItem[] };
+      setMasters(masterList);
+      setLeaveIds(new Set((leaves.items || []).map((i) => i.employeeId)));
+
+      if (canKpi) {
+        const empDash = results[2] as {
+          items: KpiEmployeeItem[];
+          range: { from: string; to: string; label: string };
+        };
+        const hoursDash = results[3] as {
+          items: WorkingHoursItem[];
+          range: { from: string; to: string; label: string };
+        };
+        const options = results[4] as FilterOptions;
+        setKpiItems(empDash.items || []);
+        setHoursItems(hoursDash.items || []);
+        setFilterOptions(options);
+        const range = empDash.range || hoursDash.range;
+        if (range) {
+          setRangeFrom(range.from);
+          setRangeTo(range.to);
+          setRangeLabel(range.label || filters.preset);
+        }
+      } else {
+        setKpiItems([]);
+        setHoursItems([]);
+        push('KPI permission missing — hours and ranking unavailable.');
+      }
+    } catch (e) {
+      push(e instanceof Error ? e.message : 'Failed to load employees');
+    } finally {
+      setLoading(false);
+    }
+  }, [canKpi, filters, push]);
 
   useEffect(() => {
-    load().catch((e) => push(e.message));
-  }, []);
+    load().catch(() => undefined);
+  }, [load]);
 
-  const filteredRows = useMemo(() => {
-    const rows = workforce?.employeeTaskBoard || [];
-    const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(
-      (e) =>
-        e.fullName.toLowerCase().includes(q) ||
-        e.email.toLowerCase().includes(q) ||
-        e.employeeCode.toLowerCase().includes(q) ||
-        (e.location || '').toLowerCase().includes(q) ||
-        (e.taskTitle || '').toLowerCase().includes(q) ||
-        (e.projectName || '').toLowerCase().includes(q),
-    );
-  }, [workforce, search]);
-
-  const freeCount = useMemo(
-    () => filteredRows.filter((e) => e.freeFromTask).length,
-    [filteredRows],
+  const rows = useMemo(
+    () =>
+      buildDashboardRows({
+        masters,
+        kpiItems,
+        hoursItems,
+        leaveEmployeeIds: leaveIds,
+        rangeFrom,
+        rangeTo,
+      }),
+    [masters, kpiItems, hoursItems, leaveIds, rangeFrom, rangeTo],
   );
-  const busyCount = filteredRows.length - freeCount;
 
-  async function onCreate(e: FormEvent) {
-    e.preventDefault();
+  const designations = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rows) if (r.designation) set.add(r.designation);
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    const q = filters.search.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (filters.tab !== 'all' && r.availability !== filters.tab) return false;
+      if (filters.availability && r.availability !== filters.availability) return false;
+      if (filters.designation && r.designation !== filters.designation) return false;
+      if (filters.location && r.location !== filters.location) return false;
+      if (q) {
+        const hay = `${r.fullName} ${r.email} ${r.employeeCode}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (filters.projectId) {
+        // Project filter is applied server-side on KPI metrics; keep rows that still have KPI data.
+        const inKpi = kpiItems.some((k) => k.id === r.id);
+        if (!inKpi) return false;
+      }
+      return true;
+    });
+  }, [rows, filters, kpiItems]);
+
+  const tabCounts = useMemo(() => {
+    const base = rows.filter((r) => {
+      if (filters.designation && r.designation !== filters.designation) return false;
+      if (filters.location && r.location !== filters.location) return false;
+      const q = filters.search.trim().toLowerCase();
+      if (q) {
+        const hay = `${r.fullName} ${r.email} ${r.employeeCode}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const count = (kind?: AvailabilityKind) =>
+      kind ? base.filter((r) => r.availability === kind).length : base.length;
+    return {
+      all: count(),
+      busy: count('busy'),
+      assigned: count('assigned'),
+      free: count('free'),
+      leave: count('leave'),
+    };
+  }, [rows, filters.search, filters.designation, filters.location]);
+
+  function applyDraft() {
+    setFilters({ ...draft });
+    setPage(1);
+  }
+
+  function resetFilters() {
+    const next = defaultEmployeeListFilters();
+    setDraft(next);
+    setFilters(next);
+    setPage(1);
+  }
+
+  function setTab(tab: TabKey) {
+    setFilters((prev) => ({ ...prev, tab, availability: '' }));
+    setDraft((prev) => ({ ...prev, tab, availability: '' }));
+    setPage(1);
+  }
+
+  async function openDetail(employeeId: string) {
+    if (!canKpi) {
+      push('KPI permission required for employee details');
+      return;
+    }
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetail(null);
     try {
-      await api('/employees', { method: 'POST', body: JSON.stringify(form) });
-      push('Employee created');
-      setShowForm(false);
-      setForm({
-        fullName: '',
-        email: '',
-        password: 'Lucknow@123',
-        employeeCode: '',
-        designation: '',
-        location: 'NOIDA',
+      const qs = buildQuery({
+        preset: filters.preset,
+        from: filters.from,
+        to: filters.to,
+        location: '',
+        employeeId: '',
+        departmentId: '',
+        projectId: '',
+        taskStatus: '',
+        ticketStatus: '',
       });
-      await load();
-    } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed');
+      const data = await api(`/kpis/dashboard/employees/${employeeId}?${qs}`);
+      setDetail(data);
+    } catch (e) {
+      push(e instanceof Error ? e.message : 'Failed to load details');
+      setDetailOpen(false);
+    } finally {
+      setDetailLoading(false);
     }
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 emp-page">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Employees</h1>
           <p className="text-[var(--text-muted)] mt-1">
-            Name, project, task, completed hours, running timer, and availability.
+            Lock-hour ranking, working-hour targets, availability, and employee management.
           </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
-          {showForm ? 'Close' : 'Add employee'}
-        </button>
+        {canWrite ? (
+          <Link className="btn btn-primary" to="/employees/new">
+            + Add Employee
+          </Link>
+        ) : null}
       </div>
 
-      <div className="toolbar">
-        <input
-          className="input"
-          placeholder="Search name, email, code, location, project, task"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <button className="btn btn-ghost" onClick={() => load().catch((e) => push(e.message))}>
-          Refresh
-        </button>
-      </div>
+      <div className="card p-3 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="emp-date-pills">
+            {DATE_PRESETS.filter((p) => p.id !== 'custom').map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`emp-date-pill ${draft.preset === p.id ? 'is-active' : ''}`}
+                onClick={() => {
+                  const next = { ...draft, preset: p.id };
+                  setDraft(next);
+                  setFilters(next);
+                  setPage(1);
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`emp-date-pill ${draft.preset === 'custom' ? 'is-active' : ''}`}
+              onClick={() => setDraft((prev) => ({ ...prev, preset: 'custom' }))}
+            >
+              Custom Range
+            </button>
+          </div>
+          <div className="text-xs text-[var(--text-muted)]">
+            Asia/Kolkata · {rangeLabel || istTodayLabel()}
+          </div>
+        </div>
 
-      {showForm ? (
-        <form onSubmit={onCreate} className="card p-4 grid md:grid-cols-2 gap-3">
-          {(
-            [
-              ['fullName', 'Full name'],
-              ['email', 'Email'],
-              ['employeeCode', 'Employee code'],
-              ['designation', 'Designation'],
-              ['password', 'Password'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="space-y-1">
-              <span className="text-sm">{label}</span>
+        {draft.preset === 'custom' ? (
+          <div className="flex flex-wrap gap-2">
+            <label className="text-xs text-[var(--text-muted)] space-y-1">
+              From
               <input
+                type="date"
                 className="input"
-                type={key === 'password' ? 'password' : key === 'email' ? 'email' : 'text'}
-                value={form[key]}
-                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                required={key !== 'designation'}
+                value={draft.from}
+                onChange={(e) => setDraft((prev) => ({ ...prev, from: e.target.value }))}
               />
             </label>
-          ))}
-          <label className="space-y-1">
-            <span className="text-sm">Location</span>
-            <select
-              className="input"
-              value={form.location}
-              onChange={(e) => setForm({ ...form, location: e.target.value })}
-              required
-            >
-              <option value="NOIDA">Noida</option>
-              <option value="LUCKNOW">Lucknow</option>
-            </select>
-          </label>
-          <div className="md:col-span-2">
-            <button className="btn btn-primary">Create</button>
+            <label className="text-xs text-[var(--text-muted)] space-y-1">
+              To
+              <input
+                type="date"
+                className="input"
+                value={draft.to}
+                onChange={(e) => setDraft((prev) => ({ ...prev, to: e.target.value }))}
+              />
+            </label>
           </div>
-        </form>
-      ) : null}
+        ) : null}
 
-      {!workforce ? (
+        <div className="toolbar emp-filter-toolbar">
+          <input
+            className="input"
+            placeholder="Search by name, email or code..."
+            value={draft.search}
+            onChange={(e) => setDraft((prev) => ({ ...prev, search: e.target.value }))}
+          />
+          <select
+            className="input"
+            value={draft.designation}
+            onChange={(e) => setDraft((prev) => ({ ...prev, designation: e.target.value }))}
+          >
+            <option value="">All Designations</option>
+            {designations.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+          <select
+            className="input"
+            value={draft.location}
+            onChange={(e) => setDraft((prev) => ({ ...prev, location: e.target.value }))}
+          >
+            <option value="">All Locations</option>
+            <option value="NOIDA">Noida</option>
+            <option value="LUCKNOW">Lucknow</option>
+          </select>
+          <select
+            className="input"
+            value={draft.projectId}
+            onChange={(e) => setDraft((prev) => ({ ...prev, projectId: e.target.value }))}
+          >
+            <option value="">All Projects</option>
+            {(filterOptions?.projects || []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="input"
+            value={draft.availability}
+            onChange={(e) =>
+              setDraft((prev) => ({
+                ...prev,
+                availability: e.target.value as EmployeeListFilters['availability'],
+              }))
+            }
+          >
+            <option value="">All Availability</option>
+            <option value="busy">Busy / Running</option>
+            <option value="assigned">Assigned</option>
+            <option value="free">Free from Task</option>
+            <option value="leave">On Leave</option>
+          </select>
+          <button type="button" className="btn btn-primary" onClick={applyDraft} disabled={loading}>
+            Apply
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={resetFilters}>
+            Reset
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => load().catch(() => undefined)}
+            disabled={loading}
+          >
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-muted)]">
+        Targets = eligible work-schedule weekdays × 8h (Asia/Kolkata). Weekly offs follow each
+        employee&apos;s schedule — not hardcoded weekends. No holiday calendar API is available, so
+        holidays and planning day-leave are not subtracted from targets. Lock hours and ranking use
+        recorded timer hours from existing KPI APIs.
+      </div>
+
+      {loading && rows.length === 0 ? (
         <div className="text-[var(--text-muted)]">Loading employees…</div>
       ) : (
-        <EmployeeWorkforceBoard
-          rows={filteredRows}
-          freeFromTask={freeCount}
-          busyOnTask={busyCount}
-        />
+        <>
+          <EmployeeSummaryCards rows={filtered} />
+
+          <div className="emp-tabs">
+            {(
+              [
+                ['all', `All Employees (${tabCounts.all})`],
+                ['busy', `Busy / Running (${tabCounts.busy})`],
+                ['assigned', `Assigned (${tabCounts.assigned})`],
+                ['free', `Free from Task (${tabCounts.free})`],
+                ['leave', `On Leave (${tabCounts.leave})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`emp-tab ${filters.tab === key ? 'is-active' : ''}`}
+                onClick={() => setTab(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <EmployeeListTable
+            rows={filtered}
+            canWrite={canWrite}
+            onView={openDetail}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
+        </>
       )}
+
+      <EmployeeDetailDrawer
+        open={detailOpen}
+        loading={detailLoading}
+        detail={detail as never}
+        onClose={() => setDetailOpen(false)}
+      />
     </div>
   );
 }

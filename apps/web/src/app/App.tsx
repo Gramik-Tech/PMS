@@ -5,6 +5,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { ChangePasswordPage } from '../features/auth/ChangePasswordPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { EmployeesPage } from '../features/employees/EmployeesPage';
+import { EmployeeFormPage } from '../features/employees/EmployeeFormPage';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
 import { TasksPage } from '../features/tasks/TasksPage';
 import { ActivityPage } from '../features/activity/ActivityPage';
@@ -124,7 +125,30 @@ export function App() {
                     </EmployeeHomeRedirect>
                   }
                 />
-                <Route path="/employees" element={<EmployeesPage />} />
+                <Route
+                  path="/employees"
+                  element={
+                    <RequirePermission permission="employees.read">
+                      <EmployeesPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/employees/new"
+                  element={
+                    <RequirePermission permission="employees.write">
+                      <EmployeeFormPage mode="create" />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/employees/:id/edit"
+                  element={
+                    <RequirePermission permission="employees.write">
+                      <EmployeeFormPage mode="edit" />
+                    </RequirePermission>
+                  }
+                />
                 <Route path="/project-managers" element={<ProjectManagersPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/tasks" element={<TasksPage mode="all" />} />
