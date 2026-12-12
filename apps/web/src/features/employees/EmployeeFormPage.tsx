@@ -9,7 +9,6 @@ import type { EmployeeFormState, EmployeeMaster } from './employeeTypes';
 const CREATE_ROLES = [
   { value: 'EMPLOYEE', label: 'Employee' },
   { value: 'TEAM_LEADER', label: 'Team Leader' },
-  { value: 'PROJECT_MANAGER', label: 'Project Manager' },
   { value: 'IT_MANAGER', label: 'IT Manager' },
   { value: 'ADMIN', label: 'Admin' },
 ] as const;
