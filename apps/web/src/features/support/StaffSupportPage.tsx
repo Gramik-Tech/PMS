@@ -33,6 +33,10 @@ import {
   statusClass,
   statusLabel,
 } from './ticketUi';
+import {
+  createThreadSoundTracker,
+  createUnreadSoundTracker,
+} from './ticketMessageSound';
 import { useTicketAudioCall } from './useTicketAudioCall';
 import { useTicketLiveChat } from './useTicketLiveChat';
 
@@ -81,8 +85,14 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
   const commentsEndRef = useRef<HTMLDivElement | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = active?.id || null;
+  const unreadSoundRef = useRef(createUnreadSoundTracker());
+  const threadSoundRef = useRef(createThreadSoundTracker({ peerIsStaff: false }));
 
   const title = mode === 'assigned' ? 'My Assigned Tickets' : 'All Tickets';
+
+  useEffect(() => {
+    unreadSoundRef.current.arm();
+  }, []);
 
   async function refresh(opts?: { quiet?: boolean }) {
     if (!opts?.quiet) setBusy(true);
@@ -99,6 +109,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
         fetchSupportStats(),
       ]);
       const openId = activeIdRef.current;
+      unreadSoundRef.current.onList(list, openId);
       setTickets(
         list.map((t) => (openId === t.id ? { ...t, unreadCount: 0 } : t)),
       );
@@ -164,6 +175,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
   async function openTicket(id: string) {
     try {
       const ticket = await fetchSupportTicket(id);
+      threadSoundRef.current.reset(ticket.id, ticket.comments);
       setActive(ticket);
       setAssignTo(ticket.assignedToId || '');
       setReply('');
@@ -178,6 +190,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
   const pollActive = useCallback(async () => {
     if (!active?.id) return;
     const ticket = await fetchSupportTicket(active.id);
+    threadSoundRef.current.onComments(ticket.id, ticket.comments);
     setActive((prev) => {
       if (!prev || prev.id !== ticket.id) return prev;
       return ticket;

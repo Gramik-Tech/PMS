@@ -77,7 +77,8 @@ export class TasksService {
     comments: {
       where: { deletedAt: null },
       include: { author: { select: { id: true, fullName: true } } },
-      orderBy: { createdAt: 'desc' as const },
+      orderBy: { createdAt: 'asc' as const },
+      take: 500,
     },
     attachments: true,
     statusHistory: { orderBy: { createdAt: 'desc' as const }, take: 20 },
@@ -825,11 +826,119 @@ export class TasksService {
   }
 
   async comment(id: string, dto: CommentTaskDto, user: AuthUser) {
-    await this.get(id, user);
-    return this.prisma.itTaskComment.create({
-      data: { taskId: id, authorId: user.userId, body: dto.body },
+    const task = await this.get(id, user);
+    const text = dto.body.trim();
+    const row = await this.prisma.itTaskComment.create({
+      data: { taskId: id, authorId: user.userId, body: text },
       include: { author: { select: { id: true, fullName: true } } },
     });
+
+    await this.markTaskChatRead(id, user);
+
+    const recipientIds = new Set<string>();
+    if (task.createdById && task.createdById !== user.userId) {
+      recipientIds.add(task.createdById);
+    }
+    const assigneeUsers = await this.prisma.itTaskAssignment.findMany({
+      where: { taskId: id },
+      select: { employee: { select: { userId: true } } },
+    });
+    for (const a of assigneeUsers) {
+      if (a.employee.userId !== user.userId) recipientIds.add(a.employee.userId);
+    }
+    recipientIds.delete(user.userId);
+
+    if (recipientIds.size > 0) {
+      const preview = text.length > 120 ? `${text.slice(0, 117)}…` : text;
+      const label = task.taskNumber || task.title;
+      await this.prisma.notification.createMany({
+        data: [...recipientIds].map((userId) => ({
+          userId,
+          type: NotificationType.TASK_CHAT,
+          title: `${row.author.fullName} · task chat (${label})`,
+          body: preview,
+          meta: { taskId: id, kind: 'TASK_CHAT' },
+        })),
+      });
+    }
+
+    return {
+      id: row.id,
+      body: row.body,
+      createdAt: row.createdAt.toISOString(),
+      authorId: row.authorId,
+      authorName: row.author.fullName,
+      mine: true,
+    };
+  }
+
+  async listComments(id: string, user: AuthUser) {
+    const task = await this.get(id, user);
+    await this.markTaskChatRead(id, user);
+    return {
+      taskId: id,
+      taskNumber: task.taskNumber,
+      title: task.title,
+      messages: (task.comments || []).map((c: any) => ({
+        id: c.id,
+        body: c.body,
+        createdAt:
+          typeof c.createdAt === 'string' ? c.createdAt : c.createdAt.toISOString(),
+        authorId: c.authorId || c.author?.id,
+        authorName: c.author?.fullName || 'User',
+        mine: (c.authorId || c.author?.id) === user.userId,
+      })),
+    };
+  }
+
+  async markTaskChatRead(taskId: string, user: AuthUser) {
+    await this.get(taskId, user);
+    const now = new Date();
+    await this.prisma.itTaskReadCursor.upsert({
+      where: { taskId_readerId: { taskId, readerId: user.userId } },
+      create: { taskId, readerId: user.userId, lastReadAt: now },
+      update: { lastReadAt: now },
+    });
+    return { ok: true };
+  }
+
+  async taskChatUnread(user: AuthUser, taskIds?: string[]) {
+    const ids =
+      taskIds && taskIds.length
+        ? taskIds
+        : (
+            await this.prisma.itTask.findMany({
+              where: { deletedAt: null },
+              select: { id: true },
+              take: 300,
+              orderBy: { updatedAt: 'desc' },
+            })
+          ).map((t) => t.id);
+
+    const cursors = await this.prisma.itTaskReadCursor.findMany({
+      where: { readerId: user.userId, taskId: { in: ids } },
+      select: { taskId: true, lastReadAt: true },
+    });
+    const cursorMap = new Map(cursors.map((c) => [c.taskId, c.lastReadAt]));
+
+    const byTaskId: Record<string, number> = {};
+    let total = 0;
+    for (const taskId of ids) {
+      const since = cursorMap.get(taskId) || new Date(0);
+      const count = await this.prisma.itTaskComment.count({
+        where: {
+          taskId,
+          deletedAt: null,
+          authorId: { not: user.userId },
+          createdAt: { gt: since },
+        },
+      });
+      if (count > 0) {
+        byTaskId[taskId] = count;
+        total += count;
+      }
+    }
+    return { byTaskId, total };
   }
 
   async startTimer(id: string, user: AuthUser) {

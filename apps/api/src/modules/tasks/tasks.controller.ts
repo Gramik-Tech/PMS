@@ -58,10 +58,37 @@ export class TasksController {
     return this.tasks.create(dto, user);
   }
 
+  @Get('chat/unread')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  chatUnread(
+    @CurrentUser() user: AuthUser,
+    @Query('taskIds') taskIds?: string,
+  ) {
+    const ids = taskIds
+      ? taskIds
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+    return this.tasks.taskChatUnread(user, ids);
+  }
+
   @Get(':id')
   @RequirePermissions(PermissionKey.TASKS_READ)
   get(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.tasks.get(id, user);
+  }
+
+  @Get(':id/comments')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  listComments(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.tasks.listComments(id, user);
+  }
+
+  @Post(':id/comments/read')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  markCommentsRead(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.tasks.markTaskChatRead(id, user);
   }
 
   @Put(':id')
@@ -107,7 +134,7 @@ export class TasksController {
   }
 
   @Post(':id/comments')
-  @RequirePermissions(PermissionKey.TASKS_WRITE)
+  @RequirePermissions(PermissionKey.TASKS_READ)
   comment(
     @Param('id') id: string,
     @Body() dto: CommentTaskDto,

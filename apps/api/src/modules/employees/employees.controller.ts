@@ -11,9 +11,11 @@ import {
 } from '@nestjs/common';
 import { PermissionKey } from '@pms/shared';
 import { EmployeesService } from './employees.service';
+import { EmployeeChatService } from './employee-chat.service';
 import {
   CreateEmployeeDto,
   DayLeaveQueryDto,
+  EmployeeChatMessageDto,
   UpdateEmployeeDto,
   UpsertDayLeaveDto,
 } from './dto/employee.dto';
@@ -24,7 +26,10 @@ import { AuthUser, CurrentUser } from '../../common/decorators/current-user.deco
 @Controller('employees')
 @UseGuards(PermissionsGuard)
 export class EmployeesController {
-  constructor(private employees: EmployeesService) {}
+  constructor(
+    private employees: EmployeesService,
+    private employeeChat: EmployeeChatService,
+  ) {}
 
   @Get()
   @RequirePermissions(PermissionKey.EMPLOYEES_READ)
@@ -43,6 +48,44 @@ export class EmployeesController {
   @RequirePermissions(PermissionKey.TASKS_READ)
   listDayLeaves(@Query() query: DayLeaveQueryDto) {
     return this.employees.listDayLeaves(query.date);
+  }
+
+  /** Unread employee-chat badges for planning / header. */
+  @Get('chat/unread')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  chatUnread(
+    @CurrentUser() user: AuthUser,
+    @Query('employeeIds') employeeIds?: string,
+  ) {
+    const ids = employeeIds
+      ? employeeIds
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+    return this.employeeChat.unreadByEmployee(user, ids);
+  }
+
+  @Get(':id/chat')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  listChat(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.employeeChat.list(id, user);
+  }
+
+  @Post(':id/chat')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  sendChat(
+    @Param('id') id: string,
+    @Body() dto: EmployeeChatMessageDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.employeeChat.send(id, dto.body, user);
+  }
+
+  @Post(':id/chat/read')
+  @RequirePermissions(PermissionKey.TASKS_READ)
+  markChatRead(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.employeeChat.markRead(id, user);
   }
 
   @Post(':id/day-leave')

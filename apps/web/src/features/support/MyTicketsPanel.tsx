@@ -22,6 +22,10 @@ import {
   statusClass,
   statusLabel,
 } from './ticketUi';
+import {
+  createThreadSoundTracker,
+  createUnreadSoundTracker,
+} from './ticketMessageSound';
 import { useTicketAudioCall } from './useTicketAudioCall';
 import { useTicketLiveChat } from './useTicketLiveChat';
 
@@ -49,6 +53,12 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
   const commentsEndRef = useRef<HTMLDivElement | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = active?.id || null;
+  const unreadSoundRef = useRef(createUnreadSoundTracker());
+  const threadSoundRef = useRef(createThreadSoundTracker({ peerIsStaff: true }));
+
+  useEffect(() => {
+    unreadSoundRef.current.arm();
+  }, []);
 
   async function refresh(opts?: { quiet?: boolean }) {
     if (!opts?.quiet) {
@@ -61,6 +71,7 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
         guestTicketStats(guestToken),
       ]);
       const openId = activeIdRef.current;
+      unreadSoundRef.current.onList(list, openId);
       setTickets(
         list.map((t) => (openId === t.id ? { ...t, unreadCount: 0 } : t)),
       );
@@ -106,6 +117,7 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
     setBusy(true);
     try {
       const ticket = await getGuestTicket(guestToken, id);
+      threadSoundRef.current.reset(ticket.id, ticket.comments);
       setActive(ticket);
       setReply('');
       setTickets((prev) =>
@@ -121,6 +133,7 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
   const pollActive = useCallback(async () => {
     if (!active?.id) return;
     const ticket = await getGuestTicket(guestToken, active.id);
+    threadSoundRef.current.onComments(ticket.id, ticket.comments);
     setActive((prev) => {
       if (!prev || prev.id !== ticket.id) return prev;
       return ticket;

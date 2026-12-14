@@ -1,9 +1,15 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { NotificationType, SystemRole } from '@prisma/client';
+import { EmployeeStatus, NotificationType, SystemRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { formatIstDate } from '../kpis/kpi-dashboard.util';
 
 const FIVE_MIN_MS = 5 * 60 * 1000;
 const TICK_MS = 60_000;
+
+function toLeaveDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
 
 @Injectable()
 export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
@@ -27,6 +33,10 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
   }
 
   async markFree(employeeId: string) {
+    if (await this.isOnLeaveToday(employeeId)) {
+      await this.clearFree(employeeId);
+      return;
+    }
     const now = new Date();
     await this.prisma.employeeFreeFromTaskWatch.upsert({
       where: { employeeId },
@@ -39,6 +49,18 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.employeeFreeFromTaskWatch.deleteMany({
       where: { employeeId },
     });
+  }
+
+  private async isOnLeaveToday(employeeId: string, employeeStatus?: EmployeeStatus | string) {
+    if (employeeStatus === EmployeeStatus.ON_LEAVE || employeeStatus === 'ON_LEAVE') {
+      return true;
+    }
+    const leaveDate = toLeaveDate(formatIstDate(new Date()));
+    const dayLeave = await this.prisma.employeeDayLeave.findUnique({
+      where: { employeeId_leaveDate: { employeeId, leaveDate } },
+      select: { id: true },
+    });
+    return Boolean(dayLeave);
   }
 
   async processDue() {
@@ -69,6 +91,12 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
           !emp.user?.isActive ||
           emp.user.deletedAt
         ) {
+          await this.clearFree(watch.employeeId);
+          continue;
+        }
+
+        // Day leave ("Mark On Leave") — no free-from-task notifications.
+        if (await this.isOnLeaveToday(watch.employeeId, emp.status)) {
           await this.clearFree(watch.employeeId);
           continue;
         }

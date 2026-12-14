@@ -9,6 +9,11 @@ import {
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
+import { WorkChatDrawer, type WorkChatTarget } from '../chat/WorkChatDrawer';
+import {
+  fetchEmployeeChatUnread,
+  fetchTaskChatUnread,
+} from '../chat/workChatApi';
 
 export type PlanningItem = {
   kind: 'TASK' | 'TICKET';
@@ -210,6 +215,9 @@ export function TaskPlanningBoard({
     priority: 'MEDIUM',
   });
   const [assignBusy, setAssignBusy] = useState(false);
+  const [chatTarget, setChatTarget] = useState<WorkChatTarget | null>(null);
+  const [empUnread, setEmpUnread] = useState<Record<string, number>>({});
+  const [taskUnread, setTaskUnread] = useState<Record<string, number>>({});
 
   async function loadLeaves(date: string) {
     try {
@@ -244,6 +252,35 @@ export function TaskPlanningBoard({
   useEffect(() => {
     void loadLeaves(planDate);
   }, [planDate, planning?.generatedAt]);
+
+  useEffect(() => {
+    if (!planning) return;
+    const empIds = planning.employees.map((e) => e.id);
+    const taskIds = planning.items.filter((i) => i.kind === 'TASK').map((i) => i.id);
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const [emp, task] = await Promise.all([
+          empIds.length ? fetchEmployeeChatUnread(empIds) : Promise.resolve(null),
+          taskIds.length ? fetchTaskChatUnread(taskIds) : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+        if (emp) setEmpUnread(emp.byEmployeeId || {});
+        if (task) setTaskUnread(task.byTaskId || {});
+      } catch {
+        /* ignore */
+      }
+    };
+    void tick();
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void tick();
+    }, 20_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [planning?.generatedAt, chatTarget]);
 
   const generatedAtMs = planning ? new Date(planning.generatedAt).getTime() : undefined;
 
@@ -779,6 +816,24 @@ export function TaskPlanningBoard({
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
+                        onClick={() =>
+                          setChatTarget({
+                            kind: 'employee',
+                            employeeId: card.id,
+                            title: card.name,
+                          })
+                        }
+                      >
+                        Chat
+                        {(empUnread[card.id] || 0) > 0 ? (
+                          <span className="work-chat-badge">
+                            {empUnread[card.id] > 9 ? '9+' : empUnread[card.id]}
+                          </span>
+                        ) : null}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
                         onClick={() => toggle(card.id)}
                         aria-label={open ? 'Collapse' : 'Expand'}
                       >
@@ -861,24 +916,46 @@ export function TaskPlanningBoard({
                                       )}
                                     </td>
                                     <td>
-                                      {row.kind === 'TASK' && onEditTask && canAssign ? (
-                                        <button
-                                          type="button"
-                                          className="btn btn-ghost btn-sm"
-                                          onClick={() => onEditTask(row.id)}
-                                        >
-                                          View Details
-                                        </button>
-                                      ) : row.kind === 'TICKET' ? (
-                                        <Link
-                                          to="/support-desk"
-                                          className="btn btn-ghost btn-sm"
-                                        >
-                                          View Details
-                                        </Link>
-                                      ) : (
-                                        '—'
-                                      )}
+                                      <div className="flex flex-wrap gap-1">
+                                        {row.kind === 'TASK' ? (
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            onClick={() =>
+                                              setChatTarget({
+                                                kind: 'task',
+                                                taskId: row.id,
+                                                title: row.title,
+                                              })
+                                            }
+                                          >
+                                            Chat
+                                            {(taskUnread[row.id] || 0) > 0 ? (
+                                              <span className="work-chat-badge">
+                                                {taskUnread[row.id] > 9
+                                                  ? '9+'
+                                                  : taskUnread[row.id]}
+                                              </span>
+                                            ) : null}
+                                          </button>
+                                        ) : null}
+                                        {row.kind === 'TASK' && onEditTask && canAssign ? (
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            onClick={() => onEditTask(row.id)}
+                                          >
+                                            View Details
+                                          </button>
+                                        ) : row.kind === 'TICKET' ? (
+                                          <Link
+                                            to="/support-desk"
+                                            className="btn btn-ghost btn-sm"
+                                          >
+                                            View Details
+                                          </Link>
+                                        ) : null}
+                                      </div>
                                     </td>
                                   </tr>
                                 );
@@ -1064,6 +1141,8 @@ export function TaskPlanningBoard({
           </div>
         </div>
       ) : null}
+
+      <WorkChatDrawer target={chatTarget} onClose={() => setChatTarget(null)} />
     </div>
   );
 }

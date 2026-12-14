@@ -2955,6 +2955,35 @@ textarea {
   align-items: center;
 }
 
+.work-chat-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.work-chat-drawer .work-chat-body {
+  display: flex;
+  flex-direction: column;
+  min-height: min(62vh, 520px);
+}
+
+.work-chat-drawer .tk-comments {
+  flex: 1;
+  overflow: auto;
+  max-height: none;
+}
+
 .plan-emp-body {
   border-top: 1px solid var(--border);
   padding: 0;

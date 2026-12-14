@@ -67,6 +67,8 @@ enum NotificationType {
   SYSTEM
   MONITORING
   FREE_FROM_TASK
+  TASK_CHAT
+  EMPLOYEE_CHAT
 }
 
 enum GuestTicketStatus {
@@ -168,6 +170,9 @@ model User {
   assignedGuestTickets GuestTicket[]        @relation("GuestTicketAssignee")
   guestTicketComments  GuestTicketComment[] @relation("GuestTicketCommentAuthor")
   dayLeavesCreated     EmployeeDayLeave[]   @relation("DayLeaveCreatedBy")
+  employeeChatMessages EmployeeDirectMessage[]
+  employeeChatCursors  EmployeeChatReadCursor[]
+  taskChatCursors      ItTaskReadCursor[]
 
   @@index([deletedAt])
 }
@@ -271,11 +276,43 @@ model EmployeeProfile {
   checkIns         WorkCheckIn[]
   dayLeaves        EmployeeDayLeave[]
   freeFromTaskWatch EmployeeFreeFromTaskWatch?
+  directMessages   EmployeeDirectMessage[]
+  chatReadCursors  EmployeeChatReadCursor[]
 
   @@index([departmentId])
   @@index([status])
   @@index([location])
   @@index([deletedAt])
+}
+
+/// Direct chat thread keyed by employee (Admin/PM ↔ employee).
+model EmployeeDirectMessage {
+  id         String    @id @default(cuid())
+  employeeId String
+  authorId   String
+  body       String
+  createdAt  DateTime  @default(now())
+  deletedAt  DateTime?
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  author   User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, createdAt])
+  @@index([authorId])
+}
+
+model EmployeeChatReadCursor {
+  id         String   @id @default(cuid())
+  employeeId String
+  readerId   String
+  lastReadAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  reader   User            @relation(fields: [readerId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, readerId])
+  @@index([readerId])
 }
 
 /// Tracks employees who stopped their timer so we can notify every 5 minutes while free.
@@ -380,6 +417,7 @@ model ItTask {
   statusHistory ItTaskStatusHistory[]
   screenshots ItScreenshot[]
   checkIns    WorkCheckIn[]
+  readCursors ItTaskReadCursor[]
 
   @@index([status])
   @@index([projectId])
@@ -418,7 +456,21 @@ model ItTaskComment {
   task   ItTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
   author User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
-  @@index([taskId])
+  @@index([taskId, createdAt])
+}
+
+model ItTaskReadCursor {
+  id         String   @id @default(cuid())
+  taskId     String
+  readerId   String
+  lastReadAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  task   ItTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  reader User   @relation(fields: [readerId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, readerId])
+  @@index([readerId])
 }
 
 model ItTaskAttachment {

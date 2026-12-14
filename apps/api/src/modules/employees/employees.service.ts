@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatIstDate } from '../kpis/kpi-dashboard.util';
+import { FreeFromTaskService } from '../notifications/free-from-task.service';
 import {
   CreateEmployeeDto,
   UpdateEmployeeDto,
@@ -32,7 +33,10 @@ function leaveDateToStr(value: Date): string {
 
 @Injectable()
 export class EmployeesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private freeFromTask: FreeFromTaskService,
+  ) {}
 
   async list(search?: string) {
     const employees = await this.prisma.employeeProfile.findMany({
@@ -285,6 +289,10 @@ export class EmployeesService {
         reason: dto.reason?.trim() || null,
       },
     });
+    // Leave employees must not get free-from-task auto notifications.
+    if (dto.date === formatIstDate(new Date())) {
+      await this.freeFromTask.clearFree(employeeId);
+    }
     return {
       id: row.id,
       employeeId: row.employeeId,

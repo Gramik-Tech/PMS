@@ -10,6 +10,7 @@ import { api } from '../../lib/api';
 import { notifyTimerChanged } from '../../lib/activeTimer';
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
+import { WorkChatDrawer, type WorkChatTarget } from '../chat/WorkChatDrawer';
 import { TaskPlanningBoard, type PlanningResponse } from './TaskPlanningBoard';
 
 type TaskStatus =
@@ -184,6 +185,7 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     dueDate: '',
   });
   const [editing, setEditing] = useState<Task | null>(null);
+  const [chatTarget, setChatTarget] = useState<WorkChatTarget | null>(null);
   const [editForm, setEditForm] = useState({
     title: '',
     description: '',
@@ -763,6 +765,19 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                                 <button
                                   type="button"
                                   className="btn btn-ghost btn-sm"
+                                  onClick={() =>
+                                    setChatTarget({
+                                      kind: 'task',
+                                      taskId: t.id,
+                                      title: t.title,
+                                    })
+                                  }
+                                >
+                                  Chat
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
                                   onClick={() => openEdit(t)}
                                 >
                                   Edit
@@ -837,6 +852,18 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                           </div>
                           {(canWrite || isEmployeeOnly) ? (
                           <div className="mt-2 flex flex-wrap gap-1">
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              onClick={() =>
+                                setChatTarget({
+                                  kind: 'task',
+                                  taskId: t.id,
+                                  title: t.title,
+                                })
+                              }
+                            >
+                              Chat
+                            </button>
                             <button
                               className="btn btn-ghost btn-sm"
                               onClick={() => openEdit(t)}
@@ -986,6 +1013,20 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                     type="button"
                     className="btn btn-ghost"
                     disabled={editBusy}
+                    onClick={() => {
+                      setChatTarget({
+                        kind: 'task',
+                        taskId: editing.id,
+                        title: editing.title,
+                      });
+                    }}
+                  >
+                    Open chat
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={editBusy}
                     onClick={() => setEditing(null)}
                   >
                     Cancel
@@ -996,6 +1037,8 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
           </aside>
         </div>
       ) : null}
+
+      <WorkChatDrawer target={chatTarget} onClose={() => setChatTarget(null)} />
     </div>
   );
 }

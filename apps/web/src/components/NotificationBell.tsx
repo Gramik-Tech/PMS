@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import {
+  armNotificationSoundUnlock,
+  playNotificationChime,
+  unlockNotificationSound,
+} from '../lib/notificationSound';
 import { useToast } from '../lib/toast';
 
 type AppNotification = {
@@ -35,11 +40,16 @@ export function NotificationBell() {
         return;
       }
 
+      let playedSound = false;
       for (const n of list) {
         if (seenIds.current.has(n.id)) continue;
         seenIds.current.add(n.id);
         if (n.type === 'FREE_FROM_TASK' || !n.isRead) {
           push(n.title);
+          if (!playedSound) {
+            playNotificationChime();
+            playedSound = true;
+          }
         }
       }
     } catch {
@@ -48,6 +58,7 @@ export function NotificationBell() {
   }, [push]);
 
   useEffect(() => {
+    armNotificationSoundUnlock();
     void refresh();
     const t = window.setInterval(() => void refresh(), 20_000);
     return () => window.clearInterval(t);
@@ -89,7 +100,10 @@ export function NotificationBell() {
         className="header-icon-btn notif-bell-btn"
         aria-label="Notifications"
         title="Notifications"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          void unlockNotificationSound();
+          setOpen((v) => !v);
+        }}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
           <path

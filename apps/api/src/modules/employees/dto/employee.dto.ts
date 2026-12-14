@@ -125,3 +125,9 @@ export class DayLeaveQueryDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date?: string;
 }
+
+export class EmployeeChatMessageDto {
+  @IsString()
+  @MinLength(1)
+  body!: string;
+}
