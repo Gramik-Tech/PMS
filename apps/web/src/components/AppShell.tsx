@@ -7,6 +7,7 @@ import { HeaderWorkControl } from './HeaderWorkControl';
 import { NotificationBell } from './NotificationBell';
 import { CheckInPrompt } from '../features/kpis/CheckInPrompt';
 import { useAuth } from '../lib/auth';
+import { roleLabel } from '../lib/roleLabels';
 import { useTheme } from '../lib/theme';
 
 type NavItem = {
@@ -235,11 +236,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? 'Employee Portal'
     : isProjectManager
       ? 'Manager Portal'
-      : primaryRole === 'SUPER_ADMIN'
-        ? 'Gramik'
-        : primaryRole === 'ADMIN'
-          ? 'Super Admin'
-          : 'Admin Console';
+      : primaryRole === 'SUPER_ADMIN' || primaryRole === 'ADMIN'
+        ? roleLabel(primaryRole)
+        : 'Admin Console';
 
   const footerCopy = isEmployeeOnly
     ? 'Tasks, projects, and your activity on the web.'
@@ -340,7 +339,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {user?.fullName}
               </div>
               <div className="text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)] truncate">
-                {primaryRole.replaceAll('_', ' ')}
+                {roleLabel(primaryRole)}
               </div>
             </div>
           </div>
