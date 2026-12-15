@@ -319,7 +319,7 @@ export function ActiveWorkGuard() {
             <h3 id="active-work-modal-title">Leave while timer is running?</h3>
             <p>
               Refresh / tab close pe timer <strong>chalta rehta hai</strong>. Logout se
-              pehle Stop timer choose karo. Admin / Project Manager ko har 5 minute
+              pehle Stop timer choose karo. Super Admin / Project Manager ko har 5 minute
               notification milegi.
             </p>
             <p className="active-work-modal-task">
@@ -363,7 +363,7 @@ export function ActiveWorkGuard() {
             </div>
             <h3>Timer band ho gaya</h3>
             <p>
-              Aap ab <strong>Free from Tasks</strong> ho. Header bell pe Admin / PM /
+              Aap ab <strong>Free from Tasks</strong> ho. Header bell pe Super Admin / PM /
               aapko har 5 minute update milega jab tak naya task Start na ho.
             </p>
             {freedNotice.label ? (

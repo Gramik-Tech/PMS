@@ -8,6 +8,21 @@ export const SystemRole = {
 } as const;
 export type SystemRole = (typeof SystemRole)[keyof typeof SystemRole];
 
+/** Single source of truth for role display names (keys stay stable). */
+export const ROLE_LABELS: Record<SystemRole, string> = {
+  [SystemRole.SUPER_ADMIN]: 'Gramik',
+  [SystemRole.ADMIN]: 'Super Admin',
+  [SystemRole.IT_MANAGER]: 'IT Manager',
+  [SystemRole.PROJECT_MANAGER]: 'Project Manager',
+  [SystemRole.TEAM_LEADER]: 'Team Leader',
+  [SystemRole.EMPLOYEE]: 'Employee',
+};
+
+export function roleLabel(key: string | null | undefined): string {
+  if (!key) return '—';
+  return ROLE_LABELS[key as SystemRole] ?? key.replace(/_/g, ' ');
+}
+
 export const PermissionKey = {
   TASKS_READ: 'tasks.read',
   TASKS_WRITE: 'tasks.write',

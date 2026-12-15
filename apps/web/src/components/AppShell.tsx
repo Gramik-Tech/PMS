@@ -236,8 +236,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     : isProjectManager
       ? 'Manager Portal'
       : primaryRole === 'SUPER_ADMIN'
-        ? 'Super Admin'
-        : 'Admin Console';
+        ? 'Gramik'
+        : primaryRole === 'ADMIN'
+          ? 'Super Admin'
+          : 'Admin Console';
 
   const footerCopy = isEmployeeOnly
     ? 'Tasks, projects, and your activity on the web.'

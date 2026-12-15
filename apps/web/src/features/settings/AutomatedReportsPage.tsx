@@ -176,7 +176,7 @@ export function AutomatedReportsPage() {
     <div className="page-stack">
       <PageHeader
         title="Automated Reports"
-        description="Daily morning planning and evening EOD workforce emails (Asia/Kolkata). Super Admin only."
+        description="Daily morning planning and evening EOD workforce emails (Asia/Kolkata). Gramik only."
         actions={
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save settings'}

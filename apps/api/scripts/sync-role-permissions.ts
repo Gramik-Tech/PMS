@@ -1,9 +1,10 @@
 /**
- * Sync Permission rows + RolePermission links from @pms/shared ROLE_PERMISSIONS.
+ * Sync Permission rows + RolePermission links + role display names
+ * from @pms/shared ROLE_PERMISSIONS / ROLE_LABELS.
  * Safe to run on live (does not reset users/passwords).
  */
 import { PrismaClient, SystemRole } from '@prisma/client';
-import { ALL_PERMISSIONS, ROLE_PERMISSIONS } from '@pms/shared';
+import { ALL_PERMISSIONS, ROLE_LABELS, ROLE_PERMISSIONS } from '@pms/shared';
 
 const prisma = new PrismaClient();
 
@@ -17,11 +18,12 @@ async function main() {
   }
 
   for (const key of Object.values(SystemRole)) {
-    const role = await prisma.role.findUnique({ where: { key } });
-    if (!role) {
-      console.warn(`Role missing, skip: ${key}`);
-      continue;
-    }
+    const label = ROLE_LABELS[key];
+    const role = await prisma.role.upsert({
+      where: { key },
+      create: { key, name: label, description: label },
+      update: { name: label, description: label },
+    });
 
     const permissionKeys = ROLE_PERMISSIONS[key as keyof typeof ROLE_PERMISSIONS];
     const permissions = await prisma.permission.findMany({
@@ -34,7 +36,7 @@ async function main() {
       skipDuplicates: true,
     });
 
-    console.log(`${key}: ${permissions.length} permissions`);
+    console.log(`${key} (${label}): ${permissions.length} permissions`);
   }
 }
 

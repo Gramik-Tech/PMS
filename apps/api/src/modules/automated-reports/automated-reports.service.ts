@@ -44,7 +44,7 @@ export class AutomatedReportsService {
 
   assertSuperAdmin(user: AuthUser) {
     if (!user.roles?.includes('SUPER_ADMIN')) {
-      throw new ForbiddenException('Only Super Admin can manage automated reports');
+      throw new ForbiddenException('Only Gramik can manage automated reports');
     }
   }
 

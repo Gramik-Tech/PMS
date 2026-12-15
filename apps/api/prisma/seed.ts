@@ -3,6 +3,7 @@ import * as bcrypt from 'bcrypt';
 import {
   ALL_PERMISSIONS,
   DEFAULT_MONITORING_POLICY,
+  ROLE_LABELS,
   ROLE_PERMISSIONS,
 } from '@pms/shared';
 
@@ -17,20 +18,12 @@ async function main() {
     });
   }
 
-  const roleNames: Record<SystemRole, string> = {
-    SUPER_ADMIN: 'Super Admin',
-    ADMIN: 'Admin',
-    IT_MANAGER: 'IT Manager',
-    PROJECT_MANAGER: 'Project Manager',
-    TEAM_LEADER: 'Team Leader',
-    EMPLOYEE: 'Employee',
-  };
-
   for (const key of Object.values(SystemRole)) {
+    const label = ROLE_LABELS[key];
     const role = await prisma.role.upsert({
       where: { key },
-      create: { key, name: roleNames[key], description: roleNames[key] },
-      update: { name: roleNames[key] },
+      create: { key, name: label, description: label },
+      update: { name: label, description: label },
     });
 
     const permissionKeys = ROLE_PERMISSIONS[key as keyof typeof ROLE_PERMISSIONS];
@@ -67,7 +60,7 @@ async function main() {
 
   const email = (process.env.SEED_SUPER_ADMIN_EMAIL || 'admin@pms.local').toLowerCase();
   const password = process.env.SEED_SUPER_ADMIN_PASSWORD || 'Lucknow@123';
-  const fullName = process.env.SEED_SUPER_ADMIN_NAME || 'PMS Super Admin';
+  const fullName = process.env.SEED_SUPER_ADMIN_NAME || ROLE_LABELS.SUPER_ADMIN;
   const passwordHash = await bcrypt.hash(password, 12);
   const superRole = await prisma.role.findUniqueOrThrow({
     where: { key: SystemRole.SUPER_ADMIN },
@@ -84,7 +77,7 @@ async function main() {
       employeeProfile: {
         create: {
           employeeCode: 'EMP-0001',
-          designation: 'Super Admin',
+          designation: ROLE_LABELS.SUPER_ADMIN,
           status: 'ACTIVE',
           workSchedule: {
             timezone: 'Asia/Kolkata',
