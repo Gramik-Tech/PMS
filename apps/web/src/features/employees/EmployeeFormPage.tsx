@@ -1,17 +1,17 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ROLE_LABELS, SystemRole } from '@pms/shared';
 import { PageHeader, PageLoading, SectionCard } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { ROLE_LABELS } from '../../lib/roleLabels';
 import { useToast } from '../../lib/toast';
 import type { EmployeeFormState, EmployeeMaster } from './employeeTypes';
 
 const CREATE_ROLES = [
-  { value: SystemRole.EMPLOYEE, label: ROLE_LABELS.EMPLOYEE },
-  { value: SystemRole.TEAM_LEADER, label: ROLE_LABELS.TEAM_LEADER },
-  { value: SystemRole.IT_MANAGER, label: ROLE_LABELS.IT_MANAGER },
-  { value: SystemRole.ADMIN, label: ROLE_LABELS.ADMIN },
+  { value: 'EMPLOYEE', label: ROLE_LABELS.EMPLOYEE },
+  { value: 'TEAM_LEADER', label: ROLE_LABELS.TEAM_LEADER },
+  { value: 'IT_MANAGER', label: ROLE_LABELS.IT_MANAGER },
+  { value: 'ADMIN', label: ROLE_LABELS.ADMIN },
 ] as const;
 
 const STATUSES = [
@@ -65,10 +65,7 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
   );
 
   const roleOptions = useMemo(
-    () =>
-      CREATE_ROLES.filter((r) =>
-        r.value === SystemRole.ADMIN ? isSuperAdmin : true,
-      ),
+    () => CREATE_ROLES.filter((r) => (r.value === 'ADMIN' ? isSuperAdmin : true)),
     [isSuperAdmin],
   );
 
