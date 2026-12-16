@@ -621,11 +621,16 @@ export class GuestTicketsService {
 
     const titleSource = product || `${dto.storeName.trim()} inventory mismatch`;
     const ticketNumber = await this.nextTicketNumber();
+    const requesterEmail =
+      dto.requesterEmail?.trim().toLowerCase() || 'inventory-audit@gramik.in';
     const ticket = await this.prisma.guestTicket.create({
       data: {
         ticketNumber,
-        email: 'inventory-audit@gramik.in',
-        requesterName: dto.requesterName?.trim() || 'Lens Inventory Audit',
+        email: requesterEmail,
+        requesterName:
+          dto.requesterName?.trim() ||
+          requesterEmail.split('@')[0] ||
+          'Lens Inventory Audit',
         title: titleSource.slice(0, 160),
         description: lines.join('\n'),
         category: 'Inventory Ticket',

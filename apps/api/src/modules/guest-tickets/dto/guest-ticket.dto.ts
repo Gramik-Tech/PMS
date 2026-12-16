@@ -96,6 +96,12 @@ export class CreateInventoryTicketDto {
   @IsString()
   @MaxLength(120)
   requesterName?: string;
+
+  /** Lens login user email — shown as Requester on ticket.gramik.in */
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(160)
+  requesterEmail?: string;
 }
 
 export class AddGuestTicketCommentDto {
