@@ -5,6 +5,7 @@ import { IncomingStaffCallOverlay } from '../features/support/IncomingStaffCallO
 import { ActiveWorkGuard } from './ActiveWorkGuard';
 import { HeaderWorkControl } from './HeaderWorkControl';
 import { NotificationBell } from './NotificationBell';
+import { NotifyPermissionPrompt } from './NotifyPermissionPrompt';
 import { CheckInPrompt } from '../features/kpis/CheckInPrompt';
 import { useAuth } from '../lib/auth';
 import { roleLabel } from '../lib/roleLabels';
@@ -364,6 +365,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="app-main-inner">{children}</div>
         </main>
         <CheckInPrompt />
+        <NotifyPermissionPrompt />
         <ActiveWorkGuard />
         <IncomingStaffCallOverlay />
       </div>

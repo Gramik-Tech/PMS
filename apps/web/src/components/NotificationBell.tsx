@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import {
-  armBrowserNotifyPermission,
   ensureBrowserNotifyPermission,
+  getBrowserNotifyPermission,
   showBrowserNotification,
 } from '../lib/browserNotify';
 import {
@@ -51,7 +51,9 @@ export function NotificationBell() {
         seenIds.current.add(n.id);
         if (n.type === 'FREE_FROM_TASK' || !n.isRead) {
           push(n.title);
-          showBrowserNotification(n.title, n.body);
+          if (getBrowserNotifyPermission() === 'granted') {
+            showBrowserNotification(n.title, n.body);
+          }
           if (!playedSound) {
             playNotificationChime();
             playedSound = true;
@@ -65,7 +67,6 @@ export function NotificationBell() {
 
   useEffect(() => {
     armNotificationSoundUnlock();
-    armBrowserNotifyPermission();
     void refresh();
     const t = window.setInterval(() => void refresh(), 20_000);
     return () => window.clearInterval(t);

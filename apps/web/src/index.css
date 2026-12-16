@@ -3384,6 +3384,54 @@ textarea {
   color: var(--text-muted);
 }
 
+.notify-perm-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 70;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--bg-elevated) 92%, var(--accent-soft));
+  box-shadow: 0 14px 36px rgba(6, 29, 43, 0.16);
+}
+
+.has-active-work .notify-perm-banner {
+  bottom: 88px;
+}
+
+.notify-perm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: min(100%, 280px);
+  flex: 1;
+}
+
+.notify-perm-copy strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.notify-perm-copy span {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.notify-perm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 /* —— Active work leave guard —— */
 .has-active-work .app-main {
   padding-bottom: 88px;

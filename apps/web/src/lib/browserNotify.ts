@@ -2,24 +2,28 @@
 
 const ICON = '/gramik-favicon.png';
 
-export async function ensureBrowserNotifyPermission(): Promise<NotificationPermission | 'unsupported'> {
+export type BrowserNotifyPerm = NotificationPermission | 'unsupported';
+
+export function getBrowserNotifyPermission(): BrowserNotifyPerm {
   if (typeof window === 'undefined' || typeof Notification === 'undefined') {
     return 'unsupported';
   }
-  if (Notification.permission === 'granted' || Notification.permission === 'denied') {
-    return Notification.permission;
-  }
+  return Notification.permission;
+}
+
+export async function ensureBrowserNotifyPermission(): Promise<BrowserNotifyPerm> {
+  const current = getBrowserNotifyPermission();
+  if (current !== 'default') return current;
   try {
     return await Notification.requestPermission();
   } catch {
-    return Notification.permission;
+    return getBrowserNotifyPermission();
   }
 }
 
 /** Show an OS notification when permission is granted (works with tab in background). */
 export function showBrowserNotification(title: string, body?: string | null) {
-  if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
-  if (Notification.permission !== 'granted') return;
+  if (getBrowserNotifyPermission() !== 'granted') return;
   try {
     const n = new Notification(title, {
       body: body || undefined,
@@ -38,16 +42,4 @@ export function showBrowserNotification(title: string, body?: string | null) {
   } catch {
     /* ignore — some browsers block when document is fully hidden without SW */
   }
-}
-
-/** Request permission on first click/key (once). */
-export function armBrowserNotifyPermission() {
-  if (typeof window === 'undefined') return;
-  const ask = () => {
-    void ensureBrowserNotifyPermission();
-    window.removeEventListener('pointerdown', ask);
-    window.removeEventListener('keydown', ask);
-  };
-  window.addEventListener('pointerdown', ask, { once: true });
-  window.addEventListener('keydown', ask, { once: true });
 }
