@@ -393,12 +393,15 @@ export type EveningTicketRow = {
   url: string;
 };
 
+export type EveningDayStatus = 'LEAVE' | 'FREE_FROM_TASK' | 'WORKING';
+
 export type EveningEmployeeSection = {
   id: string;
   fullName: string;
   employeeCode: string;
   designation?: string | null;
   email?: string | null;
+  dayStatus: EveningDayStatus;
   taskCount: number;
   ticketCount: number;
   taskLockedSec: number;
@@ -445,15 +448,36 @@ function employeeHoursSummary(emp: EveningEmployeeSection) {
     </table>`;
 }
 
+function dayStatusBadge(status: EveningDayStatus) {
+  if (status === 'LEAVE') {
+    return `<span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#ffedd5;color:#c2410c;font-size:12px;font-weight:700;vertical-align:middle">Leave</span>`;
+  }
+  if (status === 'FREE_FROM_TASK') {
+    return `<span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:12px;font-weight:700;vertical-align:middle">Free from Task</span>`;
+  }
+  return '';
+}
+
 function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
+  const taskEmptyMessage =
+    emp.dayStatus === 'LEAVE'
+      ? 'On Leave — no tasks today.'
+      : emp.dayStatus === 'FREE_FROM_TASK'
+        ? 'Free from Task — no task work locked today.'
+        : 'No tasks assigned or worked today.';
+  const ticketEmptyMessage =
+    emp.dayStatus === 'LEAVE'
+      ? 'On Leave — no tickets today.'
+      : 'No tickets assigned or worked today.';
+
   const taskRows =
     emp.tasks.length === 0
-      ? emptyState('No tasks assigned or worked today.')
+      ? emptyState(taskEmptyMessage)
       : emp.tasks
           .map((t, i) => {
             const code = t.url
-              ? `<a href="${esc(t.url)}" style="color:${BRAND};font-weight:700;text-decoration:none">${esc(t.code || '—')}</a>`
-              : esc(t.code || '—');
+              ? `<a href="${esc(t.url)}" style="color:${BRAND};font-weight:700;text-decoration:none">${esc(t.code || '-')}</a>`
+              : esc(t.code || '-');
             const bg = i % 2 ? '#fafafa' : '#fff';
             return [
               `<tr style="background:${bg}">`,
@@ -472,7 +496,7 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
 
   const ticketRows =
     emp.tickets.length === 0
-      ? emptyState('No tickets assigned or worked today.', 6)
+      ? emptyState(ticketEmptyMessage, 6)
       : emp.tickets
           .map((t, i) => {
             const code = t.url
@@ -492,6 +516,8 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
           })
           .join('');
 
+  const statusBadgeHtml = dayStatusBadge(emp.dayStatus);
+
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:${index === 0 ? '0' : '18px'} 0 0;border:1px solid ${BORDER};border-radius:14px;overflow:hidden">
       <tr>
@@ -501,8 +527,7 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
               <td style="vertical-align:middle">
                 ${avatar(emp.fullName)}
                 <span style="margin-left:10px;font-size:16px;font-weight:700;vertical-align:middle">${esc(emp.fullName)}</span>
-                <span style="margin-left:10px;font-size:12px;opacity:.85;vertical-align:middle">Emp ID: ${esc(emp.employeeCode)}</span>
-                <span style="margin-left:10px;font-size:12px;opacity:.85;vertical-align:middle">${esc(emp.designation || '—')}</span>
+                ${statusBadgeHtml ? `<span style="margin-left:12px;vertical-align:middle">${statusBadgeHtml}</span>` : ''}
               </td>
               <td align="right" style="vertical-align:middle;font-size:11px;line-height:1.55">
                 <div>Tasks: <strong>${esc(emp.taskCount)}</strong> &nbsp;·&nbsp; Tickets: <strong>${esc(emp.ticketCount)}</strong></div>

@@ -30,6 +30,7 @@ import {
   buildEveningHtml,
   buildIndividualHtml,
   buildMorningHtml,
+  type EveningDayStatus,
   type EveningEmployeeSection,
   type EveningStatusKind,
   type EveningTaskRow,
@@ -577,6 +578,8 @@ export class AutomatedReportsService {
     const eveningEmployees: EveningEmployeeSection[] = [];
 
     for (const emp of eligible) {
+      const onLeave =
+        leaveByEmp.has(emp.id) || emp.status === EmployeeStatus.ON_LEAVE;
       const onFullDayLeave =
         leaveByEmp.get(emp.id) === 'FULL_DAY' || emp.status === EmployeeStatus.ON_LEAVE;
       const expectedHours = this.expectedHoursForEmployee(
@@ -694,12 +697,20 @@ export class AutomatedReportsService {
         Math.round((expectedHours - totalSecs / 3600) * 100) / 100,
       );
 
+      // Leave first; otherwise no locked task time today → Free from Task.
+      const dayStatus: EveningDayStatus = onLeave
+        ? 'LEAVE'
+        : taskSecs === 0
+          ? 'FREE_FROM_TASK'
+          : 'WORKING';
+
       eveningEmployees.push({
         id: emp.id,
         fullName: emp.user.fullName,
         employeeCode: emp.employeeCode,
         designation: emp.designation,
         email: emp.user.email,
+        dayStatus,
         taskCount: tasks.length,
         ticketCount: tickets.length,
         taskLockedSec: taskSecs,
