@@ -20,7 +20,7 @@ const STATUSES = [
   { value: 'ON_LEAVE', label: 'On Leave' },
 ] as const;
 
-const DEPARTMENT_ORDER = ['Finance', 'IT', 'Marketing', 'Sales', 'Operations'];
+const DEPARTMENT_ORDER = ['Finance', 'IT', 'Marketing'];
 
 type DepartmentOption = { id: string; name: string };
 

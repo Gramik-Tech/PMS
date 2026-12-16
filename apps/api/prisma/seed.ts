@@ -52,7 +52,7 @@ async function main() {
     },
   });
 
-  for (const name of ['Engineering', 'Finance', 'IT', 'Marketing', 'Sales', 'Operations']) {
+  for (const name of ['Finance', 'IT', 'Marketing']) {
     await prisma.department.upsert({
       where: { name },
       create: { name },

@@ -33,7 +33,7 @@ function leaveDateToStr(value: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-const DEFAULT_DEPARTMENTS = ['Finance', 'IT', 'Marketing', 'Sales', 'Operations'] as const;
+const DEFAULT_DEPARTMENTS = ['Finance', 'IT', 'Marketing'] as const;
 
 @Injectable()
 export class EmployeesService {
@@ -56,11 +56,13 @@ export class EmployeesService {
       ),
     );
 
-    return this.prisma.department.findMany({
-      where: { deletedAt: null },
+    const preferred: string[] = [...DEFAULT_DEPARTMENTS];
+    const rows = await this.prisma.department.findMany({
+      where: { deletedAt: null, name: { in: preferred } },
       select: { id: true, name: true },
-      orderBy: { name: 'asc' },
     });
+    rows.sort((a, b) => preferred.indexOf(a.name) - preferred.indexOf(b.name));
+    return rows;
   }
 
   async list(search?: string) {
