@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   EmptyState,
   PageHeader,
@@ -163,6 +164,7 @@ function liveElapsedSec(task: Task, nowMs: number) {
 
 export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
   const { push } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isEmployeeOnly, isProjectManager, hasPermission, user } = useAuth();
   const canWrite = hasPermission('tasks.write') && !isProjectManager;
   const mineOnly = mode === 'mine' || isEmployeeOnly;
@@ -386,6 +388,31 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
       status: task.status,
     });
   }
+
+  // Deep link from daily email: /tasks?taskId=…
+  useEffect(() => {
+    const taskId = searchParams.get('taskId');
+    if (!taskId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const existing = items.find((t) => t.id === taskId);
+        const task = existing || (await api<Task>(`/it/tasks/${taskId}`));
+        if (cancelled) return;
+        if (mode === 'all') setView('list');
+        openEdit(task);
+        const next = new URLSearchParams(searchParams);
+        next.delete('taskId');
+        setSearchParams(next, { replace: true });
+      } catch (err) {
+        push(err instanceof Error ? err.message : 'Could not open task from link');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   async function saveEdit(e?: FormEvent) {
     e?.preventDefault();

@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   EmptyState,
   PageHeader,
@@ -65,6 +66,7 @@ function liveElapsedSec(ticket: SupportTicket, nowMs: number) {
 export function StaffSupportPage({ mode }: { mode: Mode }) {
   const { hasPermission, user } = useAuth();
   const { push } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canAssign = hasPermission('tickets.assign');
   const canWrite = hasPermission('tickets.write');
   const myEmployeeId = user?.employee?.id || null;
@@ -94,6 +96,29 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
   useEffect(() => {
     unreadSoundRef.current.arm();
   }, []);
+
+  // Deep link from daily email: /support-desk?ticketId=…
+  useEffect(() => {
+    const ticketId = searchParams.get('ticketId');
+    if (!ticketId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const ticket = await fetchSupportTicket(ticketId);
+        if (cancelled) return;
+        setActive(ticket);
+        const next = new URLSearchParams(searchParams);
+        next.delete('ticketId');
+        setSearchParams(next, { replace: true });
+      } catch (err) {
+        push(err instanceof Error ? err.message : 'Could not open ticket from link');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   async function refresh(opts?: { quiet?: boolean }) {
     if (!opts?.quiet) setBusy(true);

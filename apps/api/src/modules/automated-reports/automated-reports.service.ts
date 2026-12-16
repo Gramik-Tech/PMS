@@ -7,19 +7,33 @@ import {
 import {
   AutomatedReportKind,
   EmailDeliveryStatus,
+  EmployeeStatus,
   GuestTicketStatus,
+  SystemRole,
   TaskStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { WorkforceLiveService } from '../dashboard/workforce-live.service';
-import { formatIstDate } from '../kpis/kpi-dashboard.util';
+import {
+  endOfIstDay,
+  expectedHoursForIstDay,
+  formatIstDate,
+  mergeOverlapSeconds,
+  sessionOverlapInterval,
+  startOfIstDay,
+  type WorkSchedule,
+} from '../kpis/kpi-dashboard.util';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { UpdateAutomatedReportSettingsDto } from './dto/automated-report.dto';
 import {
   buildEveningHtml,
   buildIndividualHtml,
   buildMorningHtml,
+  type EveningEmployeeSection,
+  type EveningStatusKind,
+  type EveningTaskRow,
+  type EveningTicketRow,
   type MorningRow,
 } from './report-html.builder';
 
@@ -31,6 +45,12 @@ const OPEN_TASK: TaskStatus[] = [
   TaskStatus.BLOCKED,
   TaskStatus.REVIEW,
 ];
+
+const APP_BASE_URL = (process.env.PMS_APP_URL || 'https://ticket.gramik.in').replace(
+  /\/$/,
+  '',
+);
+const DEFAULT_EXPECTED_HOURS = 8;
 
 @Injectable()
 export class AutomatedReportsService {
@@ -120,7 +140,78 @@ export class AutomatedReportsService {
         month: 'long',
         year: 'numeric',
       }),
+      /** Subject / header short date: 16 Dec 2026 */
+      shortDateLabel: new Date(now).toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
     };
+  }
+
+  private formatReportDateLabel(dateStr: string) {
+    const d = startOfIstDay(dateStr);
+    return d.toLocaleDateString('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+
+  private truncateText(value?: string | null, max = 120) {
+    const text = (value || '').replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    if (text.length <= max) return text;
+    return `${text.slice(0, max - 1)}…`;
+  }
+
+  private taskStatusMeta(
+    status: TaskStatus,
+    dueDate: Date | null | undefined,
+    now: Date,
+  ): { label: string; kind: EveningStatusKind } {
+    if (status === TaskStatus.COMPLETED) {
+      return { label: 'Completed', kind: 'completed' };
+    }
+    if (dueDate && dueDate < now) {
+      return { label: 'Overdue', kind: 'overdue' };
+    }
+    if (status === TaskStatus.IN_PROGRESS || status === TaskStatus.REVIEW) {
+      return { label: 'In Progress', kind: 'progress' };
+    }
+    if (status === TaskStatus.ASSIGNED) {
+      return { label: 'Assigned', kind: 'pending' };
+    }
+    return { label: 'Pending', kind: 'pending' };
+  }
+
+  private ticketStatusMeta(status: GuestTicketStatus): {
+    label: string;
+    kind: EveningStatusKind;
+  } {
+    if (status === GuestTicketStatus.RESOLVED || status === GuestTicketStatus.CLOSED) {
+      return { label: 'Closed', kind: 'closed' };
+    }
+    if (status === GuestTicketStatus.IN_PROGRESS) {
+      return { label: 'In Progress', kind: 'progress' };
+    }
+    if (status === GuestTicketStatus.WAITING_ON_GUEST) {
+      return { label: 'Pending', kind: 'pending' };
+    }
+    return { label: 'Open', kind: 'pending' };
+  }
+
+  private expectedHoursForEmployee(
+    schedule: WorkSchedule,
+    dateStr: string,
+    onFullDayLeave: boolean,
+  ) {
+    if (onFullDayLeave) return 0;
+    const fromSchedule = expectedHoursForIstDay(schedule, dateStr);
+    if (fromSchedule == null) return DEFAULT_EXPECTED_HOURS;
+    return fromSchedule;
   }
 
   private filterEmployees<T extends { id: string }>(
@@ -157,74 +248,6 @@ export class AutomatedReportsService {
       },
       orderBy: { assignedAt: 'desc' },
     });
-  }
-
-  private async buildEmployeeDetailHtml(employeeId: string, dateStr: string) {
-    try {
-      const detail = await this.workforce.employeeDetail(employeeId, dateStr);
-      const tasks = detail.tasks || [];
-      const tickets = detail.tickets || [];
-      const timesheet = detail.timesheet || [];
-
-      const completed = tasks.filter((t) => t.status === TaskStatus.COMPLETED);
-      const running = tasks.filter((t) => t.status === TaskStatus.IN_PROGRESS || t.isTimerActive);
-      const pending = tasks.filter(
-        (t) => t.status !== TaskStatus.COMPLETED && !running.some((r) => r.id === t.id),
-      );
-
-      const listTasks = (rows: typeof tasks) =>
-        rows
-          .slice(0, 20)
-          .map(
-            (t) =>
-              `<li><strong>${t.code || ''} ${t.title}</strong> · ${t.status} · ${t.workingHours}h · Due ${t.dueDate ? new Date(t.dueDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—'}</li>`,
-          )
-          .join('') || '<li>None</li>';
-
-      const ticketLines =
-        tickets
-          .slice(0, 15)
-          .map((t) => `<li><strong>${t.code || ''} ${t.title}</strong> · ${t.status} · ${t.workingHours}h</li>`)
-          .join('') || '<li>None</li>';
-
-      const taskTime =
-        timesheet
-          .filter((s) => s.kind === 'TASK')
-          .slice(0, 12)
-          .map((s) => {
-            const hrs = Math.round(((s.durationSec || 0) / 3600) * 10) / 10;
-            return `<li>${s.title} · ${hrs}h</li>`;
-          })
-          .join('') || '<li>None</li>';
-
-      const ticketTime =
-        timesheet
-          .filter((s) => s.kind === 'TICKET')
-          .slice(0, 12)
-          .map((s) => {
-            const hrs = Math.round(((s.durationSec || 0) / 3600) * 10) / 10;
-            return `<li>${s.title} · ${hrs}h</li>`;
-          })
-          .join('') || '<li>None</li>';
-
-      return `
-        <div><strong>Today's assigned tasks</strong></div>
-        <ul style="margin:6px 0 12px;padding-left:18px">${listTasks(tasks)}</ul>
-        <div><strong>Completed</strong></div>
-        <ul style="margin:6px 0 12px;padding-left:18px">${listTasks(completed)}</ul>
-        <div><strong>Running</strong></div>
-        <ul style="margin:6px 0 12px;padding-left:18px">${listTasks(running)}</ul>
-        <div><strong>Pending</strong></div>
-        <ul style="margin:6px 0 12px;padding-left:18px">${listTasks(pending)}</ul>
-        <div><strong>Tickets</strong></div>
-        <ul style="margin:6px 0 12px;padding-left:18px">${ticketLines}</ul>
-        <div><strong>Task-wise time spent</strong></div>
-        <ul style="margin:6px 0 12px;padding-left:18px">${taskTime}</ul>
-        <div><strong>Ticket-wise time spent</strong></div>
-        <ul style="margin:6px 0 0;padding-left:18px">${ticketTime}</ul>`;
-    } catch {
-      return '<em>Details unavailable.</em>';
-    }
   }
 
   async buildMorningReport(date?: string) {
@@ -309,108 +332,440 @@ export class AutomatedReportsService {
     return { subject, html, dateStr, settings, overview, employees };
   }
 
+  /**
+   * Evening EOD report — confirmed locked time only (IST day), consolidated employee sections.
+   * Excludes running / unlocked / unconfirmed timer sessions.
+   */
   async buildEveningReport(date?: string) {
     const settings = await this.getSettings();
-    const dateStr = date || formatIstDate(new Date());
+    const dateStr =
+      date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : formatIstDate(new Date());
     const ist = this.istParts();
-    const overview = await this.workforce.overview({
-      date: dateStr,
-      location: settings.locationFilter || undefined,
-    });
-    let employees = this.filterEmployees(overview.employees, settings);
-    employees = [...employees].sort((a, b) => b.lockHours - a.lockHours);
+    const from = startOfIstDay(dateStr);
+    const to = endOfIstDay(dateStr);
+    const now = new Date();
+    const leaveDate = (() => {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d));
+    })();
+    const dateLabel = this.formatReportDateLabel(dateStr);
 
-    const resolvedTickets = await this.prisma.guestTicket.count({
+    const employees = await this.prisma.employeeProfile.findMany({
       where: {
-        status: { in: [GuestTicketStatus.RESOLVED, GuestTicketStatus.CLOSED] },
-        updatedAt: {
-          gte: new Date(`${dateStr}T00:00:00+05:30`),
-          lte: new Date(`${dateStr}T23:59:59+05:30`),
+        deletedAt: null,
+        status: { in: [EmployeeStatus.ACTIVE, EmployeeStatus.ON_LEAVE] },
+        user: {
+          isActive: true,
+          roles: {
+            none: {
+              role: {
+                key: { in: [SystemRole.SUPER_ADMIN, SystemRole.PROJECT_MANAGER] },
+              },
+            },
+          },
         },
+        ...(settings.locationFilter ? { location: settings.locationFilter as any } : {}),
       },
+      select: {
+        id: true,
+        employeeCode: true,
+        designation: true,
+        status: true,
+        workSchedule: true,
+        user: { select: { id: true, fullName: true, email: true } },
+      },
+      orderBy: { employeeCode: 'asc' },
     });
 
-    const eveningEmployees = [];
-    for (const emp of employees) {
-      const remaining = Math.max(0, (emp.targetHours || 8) - (emp.lockHours || 0));
-      const detailHtml = await this.buildEmployeeDetailHtml(emp.id, dateStr);
+    const eligible = this.filterEmployees(employees, settings);
+    const ids = eligible.map((e) => e.id);
+    const userIds = eligible.map((e) => e.user.id);
+    const empByUserId = new Map(eligible.map((e) => [e.user.id, e]));
+
+    if (!ids.length) {
+      const html = buildEveningHtml({
+        dateLabel,
+        generatedAt: ist.generatedAt,
+        summary: {
+          totalEmployees: 0,
+          totalTasks: 0,
+          completedTasks: 0,
+          inProgressTasks: 0,
+          pendingTasks: 0,
+          totalTickets: 0,
+          closedTickets: 0,
+          openTickets: 0,
+          totalLockedSec: 0,
+        },
+        employees: [],
+      });
+      return {
+        subject: `Gramik IT Team | Daily Task & Ticket Report | ${dateLabel}`,
+        html,
+        dateStr,
+        settings,
+        employees: [] as EveningEmployeeSection[],
+      };
+    }
+
+    const [leaves, taskSessions, ticketSessions, assignments, guestTickets] =
+      await Promise.all([
+        this.prisma.employeeDayLeave.findMany({
+          where: { leaveDate, employeeId: { in: ids } },
+          select: { employeeId: true, leaveType: true },
+        }),
+        // Confirmed locked task sessions only — no running / unlocked timers.
+        this.prisma.itTaskWorkSession.findMany({
+          where: {
+            employeeId: { in: ids },
+            isActive: false,
+            endedAt: { not: null, gte: from },
+            startedAt: { lte: to },
+            task: { deletedAt: null },
+          },
+          select: {
+            employeeId: true,
+            startedAt: true,
+            endedAt: true,
+            taskId: true,
+            task: {
+              select: {
+                id: true,
+                taskNumber: true,
+                title: true,
+                description: true,
+                status: true,
+                startDate: true,
+                dueDate: true,
+                createdAt: true,
+              },
+            },
+          },
+        }),
+        this.prisma.guestTicketWorkSession.findMany({
+          where: {
+            employeeId: { in: ids },
+            isActive: false,
+            endedAt: { not: null, gte: from },
+            startedAt: { lte: to },
+          },
+          select: {
+            employeeId: true,
+            startedAt: true,
+            endedAt: true,
+            ticketId: true,
+            ticket: {
+              select: {
+                id: true,
+                ticketNumber: true,
+                title: true,
+                status: true,
+                email: true,
+                requesterName: true,
+              },
+            },
+          },
+        }),
+        this.prisma.itTaskAssignment.findMany({
+          where: {
+            employeeId: { in: ids },
+            isPrimary: true,
+            task: { deletedAt: null },
+          },
+          select: {
+            employeeId: true,
+            assignedAt: true,
+            task: {
+              select: {
+                id: true,
+                taskNumber: true,
+                title: true,
+                description: true,
+                status: true,
+                startDate: true,
+                dueDate: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+          },
+        }),
+        this.prisma.guestTicket.findMany({
+          where: { assignedToId: { in: userIds } },
+          select: {
+            id: true,
+            ticketNumber: true,
+            title: true,
+            status: true,
+            email: true,
+            requesterName: true,
+            assignedToId: true,
+            assignedAt: true,
+            createdAt: true,
+            updatedAt: true,
+            resolvedAt: true,
+          },
+        }),
+      ]);
+
+    const leaveByEmp = new Map(leaves.map((l) => [l.employeeId, l.leaveType]));
+
+    type Interval = { start: number; end: number };
+    const taskIntervalsByEmp = new Map<string, Interval[]>();
+    const ticketIntervalsByEmp = new Map<string, Interval[]>();
+    const taskIntervalsByKey = new Map<string, Interval[]>();
+    const ticketIntervalsByKey = new Map<string, Interval[]>();
+    const taskMetaByEmp = new Map<string, Map<string, (typeof taskSessions)[number]['task']>>();
+    const ticketMetaByEmp = new Map<
+      string,
+      Map<string, (typeof ticketSessions)[number]['ticket']>
+    >();
+
+    const push = (
+      map: Map<string, Interval[]>,
+      key: string,
+      interval: Interval | null,
+    ) => {
+      if (!interval) return;
+      const list = map.get(key) || [];
+      list.push(interval);
+      map.set(key, list);
+    };
+
+    for (const s of taskSessions) {
+      if (!s.endedAt) continue;
+      const interval = sessionOverlapInterval(s.startedAt, s.endedAt, from, to, now);
+      if (!interval) continue;
+      push(taskIntervalsByEmp, s.employeeId, interval);
+      push(taskIntervalsByKey, `${s.employeeId}:${s.taskId}`, interval);
+      const meta = taskMetaByEmp.get(s.employeeId) || new Map();
+      meta.set(s.taskId, s.task);
+      taskMetaByEmp.set(s.employeeId, meta);
+    }
+
+    for (const s of ticketSessions) {
+      if (!s.endedAt) continue;
+      const interval = sessionOverlapInterval(s.startedAt, s.endedAt, from, to, now);
+      if (!interval) continue;
+      push(ticketIntervalsByEmp, s.employeeId, interval);
+      push(ticketIntervalsByKey, `${s.employeeId}:${s.ticketId}`, interval);
+      const meta = ticketMetaByEmp.get(s.employeeId) || new Map();
+      meta.set(s.ticketId, s.ticket);
+      ticketMetaByEmp.set(s.employeeId, meta);
+    }
+
+    const inDay = (d?: Date | null) =>
+      Boolean(d && d.getTime() >= from.getTime() && d.getTime() <= to.getTime());
+
+    const assignmentsByEmp = new Map<string, typeof assignments>();
+    for (const a of assignments) {
+      const list = assignmentsByEmp.get(a.employeeId) || [];
+      list.push(a);
+      assignmentsByEmp.set(a.employeeId, list);
+    }
+
+    const ticketsByEmp = new Map<string, typeof guestTickets>();
+    for (const t of guestTickets) {
+      if (!t.assignedToId) continue;
+      const emp = empByUserId.get(t.assignedToId);
+      if (!emp) continue;
+      const list = ticketsByEmp.get(emp.id) || [];
+      list.push(t);
+      ticketsByEmp.set(emp.id, list);
+    }
+
+    const eveningEmployees: EveningEmployeeSection[] = [];
+
+    for (const emp of eligible) {
+      const onFullDayLeave =
+        leaveByEmp.get(emp.id) === 'FULL_DAY' || emp.status === EmployeeStatus.ON_LEAVE;
+      const expectedHours = this.expectedHoursForEmployee(
+        emp.workSchedule as WorkSchedule,
+        dateStr,
+        onFullDayLeave,
+      );
+
+      const taskSecs = mergeOverlapSeconds(taskIntervalsByEmp.get(emp.id) || []);
+      const ticketSecs = mergeOverlapSeconds(ticketIntervalsByEmp.get(emp.id) || []);
+      const totalSecs = mergeOverlapSeconds([
+        ...(taskIntervalsByEmp.get(emp.id) || []),
+        ...(ticketIntervalsByEmp.get(emp.id) || []),
+      ]);
+
+      const taskMap = new Map<string, EveningTaskRow>();
+      const lockedTaskMeta = taskMetaByEmp.get(emp.id) || new Map();
+
+      for (const [taskId, task] of lockedTaskMeta) {
+        const takenSec = mergeOverlapSeconds(
+          taskIntervalsByKey.get(`${emp.id}:${taskId}`) || [],
+        );
+        const status = this.taskStatusMeta(task.status, task.dueDate, now);
+        taskMap.set(taskId, {
+          id: task.id,
+          code: task.taskNumber || task.id.slice(-6).toUpperCase(),
+          title: task.title,
+          description: this.truncateText(task.description),
+          startDate: task.startDate || task.createdAt,
+          endDate: task.dueDate,
+          statusLabel: status.label,
+          statusKind: status.kind,
+          takenSec,
+          url: `${APP_BASE_URL}/tasks?taskId=${encodeURIComponent(task.id)}`,
+        });
+      }
+
+      for (const a of assignmentsByEmp.get(emp.id) || []) {
+        const task = a.task;
+        const assignedToday =
+          inDay(a.assignedAt) || inDay(task.startDate) || inDay(task.createdAt);
+        const completedToday =
+          task.status === TaskStatus.COMPLETED && inDay(task.updatedAt);
+        // Daily scope: assigned today, completed today, or already included via locked time.
+        if (!assignedToday && !completedToday) continue;
+        if (taskMap.has(task.id)) continue;
+        const status = this.taskStatusMeta(task.status, task.dueDate, now);
+        taskMap.set(task.id, {
+          id: task.id,
+          code: task.taskNumber || task.id.slice(-6).toUpperCase(),
+          title: task.title,
+          description: this.truncateText(task.description),
+          startDate: task.startDate || task.createdAt,
+          endDate: task.dueDate,
+          statusLabel: status.label,
+          statusKind: status.kind,
+          takenSec: 0,
+          url: `${APP_BASE_URL}/tasks?taskId=${encodeURIComponent(task.id)}`,
+        });
+      }
+
+      const ticketMap = new Map<string, EveningTicketRow>();
+      const lockedTicketMeta = ticketMetaByEmp.get(emp.id) || new Map();
+
+      for (const [ticketId, ticket] of lockedTicketMeta) {
+        const takenSec = mergeOverlapSeconds(
+          ticketIntervalsByKey.get(`${emp.id}:${ticketId}`) || [],
+        );
+        const status = this.ticketStatusMeta(ticket.status);
+        ticketMap.set(ticketId, {
+          id: ticket.id,
+          code: ticket.ticketNumber,
+          subject: ticket.title,
+          requestedBy: ticket.requesterName || ticket.email || '—',
+          statusLabel: status.label,
+          statusKind: status.kind,
+          takenSec,
+          url: `${APP_BASE_URL}/support-desk?ticketId=${encodeURIComponent(ticket.id)}`,
+        });
+      }
+
+      for (const t of ticketsByEmp.get(emp.id) || []) {
+        const assignedToday = inDay(t.assignedAt) || inDay(t.createdAt);
+        const closedToday =
+          (t.status === GuestTicketStatus.RESOLVED ||
+            t.status === GuestTicketStatus.CLOSED) &&
+          (inDay(t.resolvedAt) || inDay(t.updatedAt));
+        // Daily scope: assigned today, closed today, or already included via locked time.
+        if (!assignedToday && !closedToday) continue;
+        if (ticketMap.has(t.id)) continue;
+        const status = this.ticketStatusMeta(t.status);
+        ticketMap.set(t.id, {
+          id: t.id,
+          code: t.ticketNumber,
+          subject: t.title,
+          requestedBy: t.requesterName || t.email || '—',
+          statusLabel: status.label,
+          statusKind: status.kind,
+          takenSec: 0,
+          url: `${APP_BASE_URL}/support-desk?ticketId=${encodeURIComponent(t.id)}`,
+        });
+      }
+
+      const tasks = [...taskMap.values()].sort((a, b) => {
+        if (b.takenSec !== a.takenSec) return b.takenSec - a.takenSec;
+        return a.code.localeCompare(b.code);
+      });
+      const tickets = [...ticketMap.values()].sort((a, b) => {
+        if (b.takenSec !== a.takenSec) return b.takenSec - a.takenSec;
+        return a.code.localeCompare(b.code);
+      });
+
+      const remainingHours = Math.max(
+        0,
+        Math.round((expectedHours - totalSecs / 3600) * 100) / 100,
+      );
+
       eveningEmployees.push({
-        fullName: emp.fullName,
+        id: emp.id,
+        fullName: emp.user.fullName,
         employeeCode: emp.employeeCode,
         designation: emp.designation,
-        locationLabel: emp.locationLabel,
-        project: emp.currentProject,
-        currentTask: emp.currentWork?.title || null,
-        statusLabel: emp.availabilityLabel,
-        completedAssigned: `${emp.completedTaskCount || 0} / ${emp.assignedTaskCount || 0}`,
-        ticketsAssigned: emp.assignedTicketCount || 0,
-        ticketsResolved: 0,
-        actualHours: emp.lockHours || 0,
-        targetHours: emp.targetHours || 8,
-        remainingHours: remaining,
-        completionPct: emp.completionPct,
-        detailHtml,
-        email: emp.email,
-        id: emp.id,
+        email: emp.user.email,
+        taskCount: tasks.length,
+        ticketCount: tickets.length,
+        taskLockedSec: taskSecs,
+        ticketLockedSec: ticketSecs,
+        totalLockedSec: totalSecs,
+        expectedHours,
+        remainingHours,
+        tasks,
+        tickets,
       });
     }
 
-    const remainingTarget = Math.max(
-      0,
-      overview.summary.totalTargetHours - overview.summary.totalLockHours,
-    );
+    eveningEmployees.sort((a, b) => {
+      if (b.totalLockedSec !== a.totalLockedSec) {
+        return b.totalLockedSec - a.totalLockedSec;
+      }
+      return a.fullName.localeCompare(b.fullName);
+    });
+
+    let completedTasks = 0;
+    let inProgressTasks = 0;
+    let pendingTasks = 0;
+    let closedTickets = 0;
+    let openTickets = 0;
+    let totalTasks = 0;
+    let totalTickets = 0;
+    let totalLockedSec = 0;
+
+    for (const emp of eveningEmployees) {
+      totalLockedSec += emp.totalLockedSec;
+      totalTasks += emp.tasks.length;
+      totalTickets += emp.tickets.length;
+      for (const t of emp.tasks) {
+        if (t.statusKind === 'completed') completedTasks += 1;
+        else if (t.statusKind === 'progress') inProgressTasks += 1;
+        else pendingTasks += 1;
+      }
+      for (const t of emp.tickets) {
+        if (t.statusKind === 'closed') closedTickets += 1;
+        else openTickets += 1;
+      }
+    }
 
     const html = buildEveningHtml({
-      dateLabel: ist.dateLabel,
+      dateLabel,
       generatedAt: ist.generatedAt,
-      workforceKpis: [
-        { label: 'Total Employees', value: employees.length },
-        { label: 'Working', value: overview.summary.workingTask, accent: '#16a34a' },
-        { label: 'Assigned', value: overview.summary.assigned, accent: '#d97706' },
-        { label: 'All Completed', value: overview.summary.completed, accent: '#16a34a' },
-        { label: 'On Tickets', value: overview.summary.workingTicket, accent: '#7c3aed' },
-        { label: 'Free for Task', value: overview.summary.free, accent: '#2563eb' },
-        { label: 'On Break', value: 0, accent: '#6b7280' },
-        { label: 'On Leave', value: overview.summary.onLeave, accent: '#ea580c' },
-      ],
-      taskTicketKpis: [
-        { label: 'Total Tasks', value: overview.taskOverview.total },
-        { label: 'Completed', value: overview.taskOverview.completed, accent: '#16a34a' },
-        { label: 'Running', value: overview.taskOverview.running },
-        { label: 'Pending', value: overview.taskOverview.pending, accent: '#d97706' },
-        { label: 'Overdue', value: overview.taskOverview.overdue, accent: '#dc2626' },
-        { label: 'Total Tickets', value: overview.ticketOverview.total },
-        { label: 'Resolved Today', value: resolvedTickets, accent: '#16a34a' },
-        {
-          label: 'Open Tickets',
-          value: overview.ticketOverview.open + overview.ticketOverview.running,
-          accent: '#7c3aed',
-        },
-      ],
-      hoursKpis: [
-        { label: 'Target Hours', value: overview.summary.totalTargetHours },
-        { label: 'Actual Hours', value: overview.summary.actualWorkingHours, accent: '#16a34a' },
-        { label: 'Lock Hours', value: overview.summary.totalLockHours },
-        { label: 'Remaining Target', value: Math.round(remainingTarget * 10) / 10 },
-        {
-          label: 'Completion %',
-          value: overview.summary.completionPct ?? '—',
-          accent: '#2f6f57',
-        },
-        { label: 'Active Timers', value: overview.summary.activeTimers, accent: '#2563eb' },
-        { label: 'Closed Tickets', value: overview.ticketOverview.closed },
-        { label: 'Avg Resolution', value: '—' },
-      ],
+      summary: {
+        totalEmployees: eveningEmployees.length,
+        totalTasks,
+        completedTasks,
+        inProgressTasks,
+        pendingTasks,
+        totalTickets,
+        closedTickets,
+        openTickets,
+        totalLockedSec,
+      },
       employees: eveningEmployees,
     });
 
-    const subject = `Gramik IT Team | Daily Employee Status Report | ${dateStr}`;
+    const subject = `Gramik IT Team | Daily Task & Ticket Report | ${dateLabel}`;
     return {
       subject,
       html,
       dateStr,
       settings,
-      overview,
       employees: eveningEmployees,
     };
   }
@@ -529,7 +884,14 @@ export class AutomatedReportsService {
       delivered: false,
     };
 
-    if (settings.sendConsolidated || opts.kind === AutomatedReportKind.PREVIEW || opts.kind === AutomatedReportKind.TEST) {
+    // Evening daily report is always one consolidated email (all employees).
+    const sendConsolidated =
+      settings.sendConsolidated ||
+      type === 'evening' ||
+      opts.kind === AutomatedReportKind.PREVIEW ||
+      opts.kind === AutomatedReportKind.TEST;
+
+    if (sendConsolidated) {
       const sent = await this.mail.sendHtmlEmail({
         to,
         cc,
@@ -557,21 +919,15 @@ export class AutomatedReportsService {
 
     if (settings.sendIndividual && type === 'evening') {
       let n = 0;
-      for (const emp of built.employees as any[]) {
+      for (const emp of built.employees as EveningEmployeeSection[]) {
         if (!emp.email) continue;
         const html = buildIndividualHtml({
           employeeName: emp.fullName,
-          dateLabel: built.dateStr,
+          dateLabel: this.formatReportDateLabel(built.dateStr),
           generatedAt: this.istParts().generatedAt,
-          kpis: [
-            { label: 'Actual Hours', value: emp.actualHours },
-            { label: 'Target Hours', value: emp.targetHours },
-            { label: 'Tasks', value: emp.completedAssigned },
-            { label: 'Tickets', value: `${emp.ticketsResolved}/${emp.ticketsAssigned}` },
-          ],
-          detailHtml: emp.detailHtml || '',
+          employee: emp,
         });
-        const subject = `Gramik | Your Daily Work Status | ${emp.fullName} | ${built.dateStr}`;
+        const subject = `Gramik | Your Daily Work Status | ${emp.fullName} | ${this.formatReportDateLabel(built.dateStr)}`;
         const sent = await this.mail.sendHtmlEmail({
           to: emp.email,
           subject,

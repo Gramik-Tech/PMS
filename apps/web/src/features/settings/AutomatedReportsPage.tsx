@@ -61,7 +61,16 @@ export function AutomatedReportsPage() {
   const [settings, setSettings] = useState<ReportSettings | null>(null);
   const [history, setHistory] = useState<DeliveryLog[]>([]);
   const [reportType, setReportType] = useState<'morning' | 'evening'>('evening');
+  const [reportDate, setReportDate] = useState(() =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date()),
+  );
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+  const [previewSubject, setPreviewSubject] = useState<string | null>(null);
   const [toText, setToText] = useState('');
   const [ccText, setCcText] = useState('');
   const [bccText, setBccText] = useState('');
@@ -137,7 +146,7 @@ export function AutomatedReportsPage() {
     try {
       const res = await api<{ subject: string; date: string }>(path, {
         method: 'POST',
-        body: JSON.stringify({ type: reportType }),
+        body: JSON.stringify({ type: reportType, date: reportDate || undefined }),
       });
       push(`${label} OK — ${res.subject}`);
       const h = await api<DeliveryLog[]>('/automated-reports/history?take=40');
@@ -150,12 +159,17 @@ export function AutomatedReportsPage() {
   }
 
   async function loadPreviewHtml() {
-    setBusy('Preview');
+    setBusy('Preview Report');
     try {
+      const q = new URLSearchParams({
+        type: reportType,
+        ...(reportDate ? { date: reportDate } : {}),
+      });
       const res = await api<{ html: string; subject: string }>(
-        `/automated-reports/preview?type=${reportType}`,
+        `/automated-reports/preview?${q.toString()}`,
       );
       setPreviewHtml(res.html);
+      setPreviewSubject(res.subject);
       push(`Preview loaded — ${res.subject}`);
     } catch (e) {
       push(e instanceof Error ? e.message : 'Preview failed');
@@ -164,7 +178,7 @@ export function AutomatedReportsPage() {
     }
   }
 
-  /** Preview button generates the report and sends email. */
+  /** Optional: generate report and email configured recipients (does not mark scheduled). */
   async function previewAndSend() {
     await runAction('/automated-reports/preview-send', 'Preview & Send');
     await loadPreviewHtml();
@@ -176,7 +190,7 @@ export function AutomatedReportsPage() {
     <div className="page-stack">
       <PageHeader
         title="Automated Reports"
-        description="Daily morning planning and evening EOD workforce emails (Asia/Kolkata). Gramik only."
+        description="Daily morning planning and evening employee-wise Task & Ticket report with locked hours only (Asia/Kolkata). Gramik only."
         actions={
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save settings'}
@@ -322,31 +336,41 @@ export function AutomatedReportsPage() {
             onChange={(e) => setReportType(e.target.value as 'morning' | 'evening')}
           >
             <option value="morning">Morning — Work Planning</option>
-            <option value="evening">Evening — EOD Status</option>
+            <option value="evening">Evening — Daily Task & Ticket Report</option>
           </select>
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-[var(--text-muted)]">Report date</span>
+            <input
+              type="date"
+              className="input"
+              style={{ width: 'auto' }}
+              value={reportDate}
+              onChange={(e) => setReportDate(e.target.value)}
+            />
+          </label>
           <button
             type="button"
             className="btn btn-primary"
             disabled={Boolean(busy)}
-            onClick={() => void previewAndSend()}
-          >
-            {busy === 'Preview & Send' ? 'Sending…' : 'Preview (send email)'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={Boolean(busy)}
             onClick={() => void loadPreviewHtml()}
           >
-            View HTML
+            {busy === 'Preview Report' ? 'Loading…' : 'Preview Report'}
           </button>
           <button
             type="button"
             className="btn btn-ghost"
             disabled={Boolean(busy)}
-            onClick={() => void runAction('/automated-reports/send-test', 'Test email')}
+            onClick={() => void runAction('/automated-reports/send-test', 'Send Test Email')}
           >
-            Send test email
+            {busy === 'Send Test Email' ? 'Sending…' : 'Send Test Email'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={Boolean(busy)}
+            onClick={() => void previewAndSend()}
+          >
+            {busy === 'Preview & Send' ? 'Sending…' : 'Preview & Send'}
           </button>
           <button
             type="button"
@@ -357,13 +381,16 @@ export function AutomatedReportsPage() {
             Send report now
           </button>
         </div>
+        {previewSubject ? (
+          <p className="text-xs text-[var(--text-muted)] mb-2">Subject: {previewSubject}</p>
+        ) : null}
         {previewHtml ? (
           <iframe
             title="Report preview"
             srcDoc={previewHtml}
             style={{
               width: '100%',
-              minHeight: 520,
+              minHeight: 640,
               border: '1px solid var(--border)',
               borderRadius: 12,
               background: '#fff',
@@ -371,8 +398,8 @@ export function AutomatedReportsPage() {
           />
         ) : (
           <p className="text-sm text-[var(--text-muted)]">
-            Click <strong>Preview (send email)</strong> to generate the report and deliver it to
-            To/CC/BCC.
+            Use <strong>Preview Report</strong> to review the HTML template without sending, then{' '}
+            <strong>Send Test Email</strong> before enabling the scheduled evening delivery.
           </p>
         )}
       </SectionCard>
