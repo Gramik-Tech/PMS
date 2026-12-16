@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/auth';
 import { TicketAudioCall } from '../support/TicketAudioCall';
-import type { TicketCallState } from '../support/ticketCallTypes';
+import type { TicketCallSignal, TicketCallState } from '../support/ticketCallTypes';
 import {
   getPeerCall,
   hangupPeerCallKeepalive,
@@ -22,6 +22,7 @@ export function EmployeePeerCall({ calleeUserId, calleeName, onClose }: Props) {
   const { user } = useAuth();
   const [remoteCall, setRemoteCall] = useState<TicketCallState | null>(null);
   const callIdRef = useRef<string | null>(null);
+  const pendingIceRef = useRef<TicketCallSignal[]>([]);
   // Stable channel key so WebRTC PC is not torn down when server assigns callId.
   const channelKey = `peer-out-${calleeUserId}`;
 
@@ -31,14 +32,33 @@ export function EmployeePeerCall({ calleeUserId, calleeName, onClose }: Props) {
     party: 'staff',
     remoteCall,
     signal: async (payload) => {
+      // ICE can fire before invite returns a callId — queue until we have one.
+      if (payload.action === 'ice' && !callIdRef.current) {
+        pendingIceRef.current.push(payload);
+        return;
+      }
+
       const res = await signalPeerCall({
         ...payload,
         callId: callIdRef.current || undefined,
         calleeUserId: payload.action === 'invite' ? calleeUserId : undefined,
       });
+
       if (res?.call?.ticketId) {
         callIdRef.current = res.call.ticketId;
         setRemoteCall(res.call);
+
+        const queued = pendingIceRef.current.splice(0);
+        for (const icePayload of queued) {
+          try {
+            await signalPeerCall({
+              ...icePayload,
+              callId: callIdRef.current,
+            });
+          } catch {
+            /* ignore stale ICE */
+          }
+        }
       }
       return res;
     },
@@ -81,6 +101,15 @@ export function EmployeePeerCall({ calleeUserId, calleeName, onClose }: Props) {
 
   if (!user) return null;
 
+  const statusLabel =
+    audioCall.ui === 'active'
+      ? 'On call'
+      : audioCall.ui === 'connecting'
+        ? 'Connecting…'
+        : audioCall.ui === 'ended'
+          ? 'Call ended'
+          : 'Calling…';
+
   return (
     <div className="tk-incoming-overlay" role="dialog" aria-label="Calling employee">
       <div className="tk-incoming-card">
@@ -88,7 +117,7 @@ export function EmployeePeerCall({ calleeUserId, calleeName, onClose }: Props) {
         <div className="tk-incoming-meta">
           <div className="tk-mono text-[var(--accent)]">Team call</div>
           <h3 className="tk-incoming-caller">{calleeName}</h3>
-          <p className="tk-incoming-calling">Calling…</p>
+          <p className="tk-incoming-calling">{statusLabel}</p>
           <p className="tk-incoming-ticket-title">
             Free browser audio · no third-party call app
           </p>
@@ -97,6 +126,7 @@ export function EmployeePeerCall({ calleeUserId, calleeName, onClose }: Props) {
           ui={audioCall.ui === 'idle' ? 'calling' : audioCall.ui}
           error={audioCall.error}
           muted={audioCall.muted}
+          activeSince={audioCall.activeSince}
           peerName={calleeName}
           peerTitle="Employee"
           hideIdleButton

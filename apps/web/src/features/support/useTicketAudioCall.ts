@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { attachRemoteAudio, startRingtoneLoop, unlockAudioPlayback, type RingtoneHandle } from './callAudio';
 import type { TicketCallParty, TicketCallSignal, TicketCallState } from './ticketCallTypes';
 
-/** Browser WebRTC only — no Twilio/Zoom. STUN + free public TURN for NAT (audio). */
+/** Browser WebRTC only — no Twilio/Zoom. STUN + public TURN for NAT (audio). */
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
   {
     urls: 'turn:openrelay.metered.ca:80',
     username: 'openrelayproject',
@@ -53,6 +54,7 @@ export function useTicketAudioCall({
   const [ui, setUi] = useState<LocalCallUi>('idle');
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
+  const [activeSince, setActiveSince] = useState<number | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -125,19 +127,30 @@ export function useTicketAudioCall({
       };
 
       pc.ontrack = (ev) => {
+        ev.track.enabled = true;
         const remote =
           ev.streams[0] ||
           (() => {
             const ms = remoteStreamRef.current || new MediaStream();
-            ms.addTrack(ev.track);
+            if (!ms.getTracks().some((t) => t.id === ev.track.id)) {
+              ms.addTrack(ev.track);
+            }
             remoteStreamRef.current = ms;
             return ms;
           })();
+        if (ev.streams[0] && !remote.getTracks().some((t) => t.id === ev.track.id)) {
+          remote.addTrack(ev.track);
+        }
         remoteStreamRef.current = remote;
         attachRemoteAudio(remoteAudioRef.current, remote);
         // Track can start muted/live later — re-attach when it unmutes.
         ev.track.onunmute = () => {
+          ev.track.enabled = true;
           attachRemoteAudio(remoteAudioRef.current, remote);
+        };
+        ev.track.onmute = () => {
+          // Some browsers briefly mute — keep trying to play.
+          window.setTimeout(() => attachRemoteAudio(remoteAudioRef.current, remote), 200);
         };
       };
 
@@ -146,6 +159,22 @@ export function useTicketAudioCall({
         if (st === 'connected') {
           stopRingback();
           setUi('active');
+          setActiveSince((prev) => prev ?? Date.now());
+          remoteStreamRef.current?.getAudioTracks().forEach((t) => {
+            t.enabled = true;
+          });
+          if (remoteStreamRef.current) {
+            attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
+          }
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        const ice = pc.iceConnectionState;
+        if (ice === 'connected' || ice === 'completed') {
+          stopRingback();
+          setUi('active');
+          setActiveSince((prev) => prev ?? Date.now());
           if (remoteStreamRef.current) {
             attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
           }
@@ -311,9 +340,11 @@ export function useTicketAudioCall({
         attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
       }
       setUi('active');
+      setActiveSince((prev) => prev ?? Date.now());
     } catch (err) {
       cleanup();
       setUi('idle');
+      setActiveSince(null);
       setError(err instanceof Error ? err.message : 'Could not accept call');
       void signalRef.current({ action: 'reject' });
     }
@@ -339,6 +370,7 @@ export function useTicketAudioCall({
     cleanup();
     setError(null);
     setUi('idle');
+    setActiveSince(null);
     setMuted(false);
   }, [cleanup]);
 
@@ -350,6 +382,7 @@ export function useTicketAudioCall({
     }
     cleanup();
     setUi('idle');
+    setActiveSince(null);
   }, [cleanup]);
 
   const toggleMute = useCallback(() => {
@@ -404,6 +437,7 @@ export function useTicketAudioCall({
           await flushPendingIce(peer);
           stopRingback();
           setUi('active');
+          setActiveSince((prev) => prev ?? Date.now());
           if (remoteStreamRef.current) {
             attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
           }
@@ -484,10 +518,16 @@ export function useTicketAudioCall({
     };
   }, []);
 
+  useEffect(() => {
+    if (ui === 'active' || ui === 'connecting') return;
+    setActiveSince(null);
+  }, [ui]);
+
   return {
     ui,
     error,
     muted,
+    activeSince,
     remoteAudioRef,
     startCall,
     acceptCall,

@@ -1,10 +1,11 @@
-import type { RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import type { LocalCallUi } from './useTicketAudioCall';
 
 type Props = {
   ui: LocalCallUi;
   error: string | null;
   muted: boolean;
+  activeSince?: number | null;
   peerName?: string | null;
   peerTitle?: string | null;
   hideIdleButton?: boolean;
@@ -16,10 +17,18 @@ type Props = {
   onToggleMute: () => void;
 };
 
+function formatCallTimer(totalSec: number) {
+  const s = Math.max(0, Math.floor(totalSec));
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
 export function TicketAudioCall({
   ui,
   error,
   muted,
+  activeSince = null,
   peerName,
   peerTitle,
   hideIdleButton,
@@ -31,6 +40,19 @@ export function TicketAudioCall({
   onToggleMute,
 }: Props) {
   const busy = ui === 'calling' || ui === 'connecting' || ui === 'active' || ui === 'incoming';
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (ui !== 'active' || !activeSince) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [ui, activeSince]);
+
+  const elapsedLabel =
+    ui === 'active' && activeSince
+      ? formatCallTimer((now - activeSince) / 1000)
+      : null;
 
   return (
     <div className={`tk-call${busy ? ' is-busy' : ''}`}>
@@ -64,9 +86,15 @@ export function TicketAudioCall({
                   ? 'Connecting…'
                   : 'Calling…'}
             </strong>
-            <div className="tk-call-sub">
-              Free audio · peer-to-peer · no third-party call app
-            </div>
+            {elapsedLabel ? (
+              <div className="tk-call-timer" aria-live="polite">
+                {elapsedLabel}
+              </div>
+            ) : (
+              <div className="tk-call-sub">
+                Free audio · peer-to-peer · no third-party call app
+              </div>
+            )}
           </div>
           <div className="tk-call-actions">
             {ui === 'active' ? (

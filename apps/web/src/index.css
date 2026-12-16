@@ -2681,6 +2681,16 @@ textarea {
   margin-top: 2px;
 }
 
+.tk-call-timer {
+  margin-top: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
 .tk-call-actions {
   display: flex;
   gap: 6px;

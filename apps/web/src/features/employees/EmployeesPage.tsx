@@ -9,6 +9,7 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 import { EmployeeDetailDrawer } from '../kpis/EmployeeDetailDrawer';
+import { unlockAudioPlayback } from '../support/callAudio';
 import { EmployeePeerCall } from './EmployeePeerCall';
 import {
   DatePreset,
@@ -442,7 +443,15 @@ export function EmployeesPage() {
             canCall={canCall}
             selfUserId={user?.id}
             onView={openDetail}
-            onCall={(row) => setPeerCall({ userId: row.userId, name: row.fullName })}
+            onCall={(row) => {
+              // Unlock speakers/mic in the same click turn so remote audio can play after pickup.
+              void unlockAudioPlayback();
+              void navigator.mediaDevices
+                .getUserMedia({ audio: true, video: false })
+                .then((stream) => stream.getTracks().forEach((t) => t.stop()))
+                .catch(() => undefined);
+              setPeerCall({ userId: row.userId, name: row.fullName });
+            }}
             page={page}
             pageSize={pageSize}
             onPageChange={setPage}

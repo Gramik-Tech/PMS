@@ -163,9 +163,11 @@ export function IncomingStaffCallOverlay() {
             {incoming?.callerName || remoteCall?.callerName || 'Caller'}
           </h3>
           <p className="tk-incoming-calling">
-            {incoming?.callerTitle || remoteCall?.callerTitle || 'Team'}
-            {' · '}
-            Calling
+            {audioCall.ui === 'active'
+              ? 'On call'
+              : audioCall.ui === 'connecting'
+                ? 'Connecting…'
+                : `${incoming?.callerTitle || remoteCall?.callerTitle || 'Team'} · Calling`}
           </p>
           <p className="tk-incoming-ticket-title">
             {incoming?.title || remoteCall?.title || 'Incoming audio call'}
@@ -175,6 +177,7 @@ export function IncomingStaffCallOverlay() {
           ui={audioCall.ui === 'idle' && incoming ? 'incoming' : audioCall.ui}
           error={audioCall.error}
           muted={audioCall.muted}
+          activeSince={audioCall.activeSince}
           peerName={incoming?.callerName || remoteCall?.callerName}
           peerTitle={incoming?.callerTitle || remoteCall?.callerTitle}
           hideIdleButton
