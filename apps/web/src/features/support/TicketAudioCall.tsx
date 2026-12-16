@@ -6,6 +6,7 @@ type Props = {
   error: string | null;
   muted: boolean;
   activeSince?: number | null;
+  hasRemoteAudio?: boolean;
   peerName?: string | null;
   peerTitle?: string | null;
   hideIdleButton?: boolean;
@@ -29,6 +30,7 @@ export function TicketAudioCall({
   error,
   muted,
   activeSince = null,
+  hasRemoteAudio = false,
   peerName,
   peerTitle,
   hideIdleButton,
@@ -92,12 +94,17 @@ export function TicketAudioCall({
               </div>
             ) : (
               <div className="tk-call-sub">
-                Free audio · peer-to-peer · no third-party call app
+                {ui === 'connecting'
+                  ? 'Connecting audio…'
+                  : 'Free audio · peer-to-peer · no third-party call app'}
               </div>
             )}
+            {ui === 'active' && !hasRemoteAudio ? (
+              <div className="tk-call-sub">Waiting for other side mic…</div>
+            ) : null}
           </div>
           <div className="tk-call-actions">
-            {ui === 'active' ? (
+            {ui === 'active' || ui === 'connecting' ? (
               <button type="button" className="btn btn-ghost btn-sm" onClick={onToggleMute}>
                 {muted ? 'Unmute' : 'Mute'}
               </button>

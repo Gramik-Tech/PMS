@@ -127,6 +127,7 @@ export function EmployeePeerCall({ calleeUserId, calleeName, onClose }: Props) {
           error={audioCall.error}
           muted={audioCall.muted}
           activeSince={audioCall.activeSince}
+          hasRemoteAudio={audioCall.hasRemoteAudio}
           peerName={calleeName}
           peerTitle="Employee"
           hideIdleButton

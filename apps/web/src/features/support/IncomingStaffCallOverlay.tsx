@@ -178,6 +178,7 @@ export function IncomingStaffCallOverlay() {
           error={audioCall.error}
           muted={audioCall.muted}
           activeSince={audioCall.activeSince}
+          hasRemoteAudio={audioCall.hasRemoteAudio}
           peerName={incoming?.callerName || remoteCall?.callerName}
           peerTitle={incoming?.callerTitle || remoteCall?.callerTitle}
           hideIdleButton

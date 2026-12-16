@@ -274,6 +274,38 @@ export class SupportTicketsService {
     return { call: getPeerCall(callId, user.userId) };
   }
 
+  /** Browser WebRTC ICE servers (STUN + optional TURN from env). */
+  webrtcIceConfig() {
+    type IceServer = {
+      urls: string | string[];
+      username?: string;
+      credential?: string;
+    };
+    const stun: IceServer[] = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ];
+    const urls = (process.env.TURN_URLS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const username = process.env.TURN_USERNAME?.trim();
+    const credential = process.env.TURN_CREDENTIAL?.trim();
+    if (!urls.length || !username || !credential) {
+      return { iceServers: stun };
+    }
+    return {
+      iceServers: [
+        ...stun,
+        {
+          urls,
+          username,
+          credential,
+        },
+      ],
+    };
+  }
+
   async signalPeerCall(user: AuthUser, dto: PeerCallSignalDto) {
     const me = await this.prisma.user.findUnique({
       where: { id: user.userId },

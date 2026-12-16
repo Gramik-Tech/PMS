@@ -1,37 +1,20 @@
 /** Shared helpers for ticket WebRTC audio + ringtone (no third-party). */
 
 let sharedUnlockCtx: AudioContext | null = null;
-let remoteGraph: {
-  ctx: AudioContext;
-  source: MediaStreamAudioSourceNode;
-  streamId: string;
-} | null = null;
 
 function getAudioContextCtor(): (typeof AudioContext) | null {
-  return window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext || null;
+  return (
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext ||
+    null
+  );
 }
 
-function ensureRemoteGraph(stream: MediaStream) {
-  const Ctx = getAudioContextCtor();
-  if (!Ctx) return;
-  try {
-    const ctx = sharedUnlockCtx && sharedUnlockCtx.state !== 'closed' ? sharedUnlockCtx : new Ctx();
-    sharedUnlockCtx = ctx;
-    if (ctx.state === 'suspended') void ctx.resume();
-    if (remoteGraph && remoteGraph.streamId === stream.id && remoteGraph.ctx === ctx) return;
-    try {
-      remoteGraph?.source.disconnect();
-    } catch {
-      /* ignore */
-    }
-    const source = ctx.createMediaStreamSource(stream);
-    source.connect(ctx.destination);
-    remoteGraph = { ctx, source, streamId: stream.id };
-  } catch {
-    /* ignore */
-  }
-}
-
+/**
+ * Play remote WebRTC audio via HTMLAudioElement only.
+ * Do NOT also createMediaStreamSource() on the same stream — Chrome can
+ * "steal" the stream and leave both paths silent.
+ */
 export function attachRemoteAudio(
   el: HTMLAudioElement | null | undefined,
   trackOrStream: MediaStreamTrack | MediaStream,
@@ -53,16 +36,15 @@ export function attachRemoteAudio(
   el.muted = false;
   el.volume = 1;
   const tryPlay = () => {
-    void el.play().catch(() => {
-      // HTMLAudioElement blocked — still push through Web Audio graph.
-      ensureRemoteGraph(stream);
-    });
+    void el.play().catch(() => undefined);
   };
   tryPlay();
-  // Some browsers need a second kick after track becomes live.
   window.setTimeout(tryPlay, 120);
   window.setTimeout(tryPlay, 500);
-  ensureRemoteGraph(stream);
+  // Keep AudioContext awake so later play() is less likely to be blocked.
+  if (sharedUnlockCtx && sharedUnlockCtx.state === 'suspended') {
+    void sharedUnlockCtx.resume();
+  }
 }
 
 /** Unlock autoplay / AudioContext from a user gesture (Pick up / Call). */
@@ -82,7 +64,6 @@ export async function unlockAudioPlayback() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.01);
-    // Also unlock an HTMLAudioElement path for later MediaStream play().
     try {
       const a = new Audio();
       a.src =
@@ -166,7 +147,6 @@ export function startRingtoneLoop(existing?: AudioContext | null): RingtoneHandl
       stopped = true;
       if (timer) window.clearInterval(timer);
       timer = null;
-      // Do not close sharedUnlockCtx — still needed for remote call audio.
     },
   };
 }

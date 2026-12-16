@@ -1,29 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '../../lib/api';
 import { attachRemoteAudio, startRingtoneLoop, unlockAudioPlayback, type RingtoneHandle } from './callAudio';
 import type { TicketCallParty, TicketCallSignal, TicketCallState } from './ticketCallTypes';
 
-/** Browser WebRTC only — no Twilio/Zoom. STUN + public TURN for NAT (audio). */
-const ICE_SERVERS: RTCIceServer[] = [
+/** Fallback STUN only — dead public TURN removed (openrelay → sinkhole). */
+const FALLBACK_ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
-  { urls: 'stun:stun.relay.metered.ca:80' },
-  {
-    urls: 'turn:openrelay.metered.ca:80',
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
-  {
-    urls: 'turn:openrelay.metered.ca:443',
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
-  {
-    urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
 ];
+
+let iceServersCache: RTCIceServer[] | null = null;
+let iceServersPromise: Promise<RTCIceServer[]> | null = null;
+
+async function loadIceServers(): Promise<RTCIceServer[]> {
+  if (iceServersCache) return iceServersCache;
+  if (!iceServersPromise) {
+    iceServersPromise = api<{ iceServers?: RTCIceServer[] }>('/support/webrtc-ice')
+      .then((res) => {
+        const servers = Array.isArray(res?.iceServers) && res.iceServers.length
+          ? res.iceServers
+          : FALLBACK_ICE_SERVERS;
+        iceServersCache = servers;
+        return servers;
+      })
+      .catch(() => {
+        iceServersCache = FALLBACK_ICE_SERVERS;
+        return FALLBACK_ICE_SERVERS;
+      })
+      .finally(() => {
+        iceServersPromise = null;
+      });
+  }
+  return iceServersPromise;
+}
 
 type Options = {
   enabled: boolean;
@@ -55,6 +64,7 @@ export function useTicketAudioCall({
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [activeSince, setActiveSince] = useState<number | null>(null);
+  const [hasRemoteAudio, setHasRemoteAudio] = useState(false);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -93,6 +103,19 @@ export function useTicketAudioCall({
     ringbackRef.current = null;
   }, []);
 
+  const markMediaLive = useCallback(() => {
+    stopRingback();
+    setUi('active');
+    setActiveSince((prev) => prev ?? Date.now());
+    remoteStreamRef.current?.getAudioTracks().forEach((t) => {
+      t.enabled = true;
+    });
+    if (remoteStreamRef.current) {
+      setHasRemoteAudio(remoteStreamRef.current.getAudioTracks().length > 0);
+      attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
+    }
+  }, [stopRingback]);
+
   const cleanup = useCallback(() => {
     stopRingback();
     makingOfferRef.current = false;
@@ -105,6 +128,7 @@ export function useTicketAudioCall({
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
     remoteStreamRef.current = null;
+    setHasRemoteAudio(false);
     if (remoteAudioRef.current) {
       remoteAudioRef.current.srcObject = null;
     }
@@ -113,7 +137,7 @@ export function useTicketAudioCall({
   const wirePc = useCallback(
     (pc: RTCPeerConnection) => {
       pc.onicecandidate = (ev) => {
-        if (!ev.candidate || !ticketId) return;
+        if (!ev.candidate || !ticketIdRef.current) return;
         const init = ev.candidate.toJSON();
         if (!init.candidate) return;
         void signalRef.current({
@@ -128,64 +152,54 @@ export function useTicketAudioCall({
 
       pc.ontrack = (ev) => {
         ev.track.enabled = true;
-        const remote =
-          ev.streams[0] ||
-          (() => {
-            const ms = remoteStreamRef.current || new MediaStream();
-            if (!ms.getTracks().some((t) => t.id === ev.track.id)) {
-              ms.addTrack(ev.track);
-            }
-            remoteStreamRef.current = ms;
-            return ms;
-          })();
-        if (ev.streams[0] && !remote.getTracks().some((t) => t.id === ev.track.id)) {
+        let remote = remoteStreamRef.current || new MediaStream();
+        if (ev.streams[0]) {
+          remote = ev.streams[0];
+        } else if (!remote.getTracks().some((t) => t.id === ev.track.id)) {
           remote.addTrack(ev.track);
         }
         remoteStreamRef.current = remote;
+        setHasRemoteAudio(true);
         attachRemoteAudio(remoteAudioRef.current, remote);
-        // Track can start muted/live later — re-attach when it unmutes.
         ev.track.onunmute = () => {
           ev.track.enabled = true;
           attachRemoteAudio(remoteAudioRef.current, remote);
         };
-        ev.track.onmute = () => {
-          // Some browsers briefly mute — keep trying to play.
-          window.setTimeout(() => attachRemoteAudio(remoteAudioRef.current, remote), 200);
-        };
+        // If ICE already up, promote to active now that media arrived.
+        if (
+          pc.iceConnectionState === 'connected' ||
+          pc.iceConnectionState === 'completed' ||
+          pc.connectionState === 'connected'
+        ) {
+          markMediaLive();
+        }
       };
 
       pc.onconnectionstatechange = () => {
-        const st = pc.connectionState;
-        if (st === 'connected') {
-          stopRingback();
-          setUi('active');
-          setActiveSince((prev) => prev ?? Date.now());
-          remoteStreamRef.current?.getAudioTracks().forEach((t) => {
-            t.enabled = true;
-          });
-          if (remoteStreamRef.current) {
-            attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
-          }
+        if (pc.connectionState === 'connected') {
+          markMediaLive();
         }
       };
 
       pc.oniceconnectionstatechange = () => {
         const ice = pc.iceConnectionState;
         if (ice === 'connected' || ice === 'completed') {
-          stopRingback();
-          setUi('active');
-          setActiveSince((prev) => prev ?? Date.now());
-          if (remoteStreamRef.current) {
-            attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
-          }
+          markMediaLive();
+        } else if (ice === 'failed') {
+          setError('Could not connect audio (network). Try again.');
         }
       };
     },
-    [stopRingback, ticketId],
+    [markMediaLive],
   );
 
   const getMic = useCallback(async () => {
-    if (localStreamRef.current) return localStreamRef.current;
+    if (localStreamRef.current) {
+      localStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = true;
+      });
+      return localStreamRef.current;
+    }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -194,18 +208,25 @@ export function useTicketAudioCall({
       },
       video: false,
     });
+    stream.getAudioTracks().forEach((t) => {
+      t.enabled = true;
+    });
     localStreamRef.current = stream;
     return stream;
   }, []);
 
-  /** Caller: add local track before createOffer. */
   const ensurePcAsCaller = useCallback(async () => {
     if (pcRef.current) return pcRef.current;
+    const iceServers = await loadIceServers();
     const stream = await getMic();
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({
+      iceServers,
+      iceCandidatePoolSize: 4,
+    });
     wirePc(pc);
     const audioTrack = stream.getAudioTracks()[0];
     if (audioTrack) {
+      audioTrack.enabled = true;
       pc.addTrack(audioTrack, stream);
     } else {
       pc.addTransceiver('audio', { direction: 'sendrecv' });
@@ -214,14 +235,14 @@ export function useTicketAudioCall({
     return pc;
   }, [getMic, wirePc]);
 
-  /**
-   * Callee: create PC without local m-line first, setRemoteDescription(offer),
-   * then addTrack so we reuse the offer's audio transceiver (avoids silent one-way).
-   */
   const ensurePcAsCallee = useCallback(async () => {
     if (pcRef.current) return pcRef.current;
+    const iceServers = await loadIceServers();
     await getMic();
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({
+      iceServers,
+      iceCandidatePoolSize: 4,
+    });
     wirePc(pc);
     pcRef.current = pc;
     return pc;
@@ -231,6 +252,7 @@ export function useTicketAudioCall({
     const stream = await getMic();
     const audioTrack = stream.getAudioTracks()[0];
     if (!audioTrack) return;
+    audioTrack.enabled = true;
 
     const audioTx =
       pc.getTransceivers().find((t) => t.receiver?.track?.kind === 'audio') ||
@@ -271,6 +293,7 @@ export function useTicketAudioCall({
     if (!enabled || !ticketId) return;
     setError(null);
     setUi('calling');
+    setHasRemoteAudio(false);
     makingOfferRef.current = true;
     appliedAnswerRef.current = false;
     appliedOfferRef.current = false;
@@ -278,7 +301,6 @@ export function useTicketAudioCall({
     pendingIceRef.current = [];
     try {
       await unlockAudioPlayback();
-      // Clear any stuck in-memory session before inviting (refresh leftovers).
       try {
         await signalRef.current({ action: 'hangup' });
       } catch {
@@ -289,7 +311,10 @@ export function useTicketAudioCall({
       stopRingback();
       ringbackRef.current = startRingtoneLoop();
       const pc = await ensurePcAsCaller();
-      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      const offer = await pc.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: false,
+      });
       await pc.setLocalDescription(offer);
       const sdp = pc.localDescription;
       if (!sdp?.sdp) throw new Error('Could not create offer');
@@ -308,9 +333,9 @@ export function useTicketAudioCall({
     if (!enabled || !ticketId || !remoteCall?.offer) return;
     setError(null);
     setUi('connecting');
+    setHasRemoteAudio(false);
     stopRingback();
     try {
-      // Must unlock + play from the Pick up click (user gesture) before await gaps.
       await unlockAudioPlayback();
       if (remoteAudioRef.current) {
         remoteAudioRef.current.muted = false;
@@ -336,11 +361,14 @@ export function useTicketAudioCall({
         action: 'accept',
         sdp: { type: sdp.type, sdp: sdp.sdp },
       });
-      if (remoteStreamRef.current) {
-        attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
+      // Stay on "connecting" until ICE/media is live — do not fake "On call".
+      if (
+        pc.iceConnectionState === 'connected' ||
+        pc.iceConnectionState === 'completed' ||
+        pc.connectionState === 'connected'
+      ) {
+        markMediaLive();
       }
-      setUi('active');
-      setActiveSince((prev) => prev ?? Date.now());
     } catch (err) {
       cleanup();
       setUi('idle');
@@ -355,6 +383,7 @@ export function useTicketAudioCall({
     enabled,
     ensurePcAsCallee,
     flushPendingIce,
+    markMediaLive,
     remoteCall,
     stopRingback,
     ticketId,
@@ -436,10 +465,13 @@ export function useTicketAudioCall({
           makingOfferRef.current = true;
           await flushPendingIce(peer);
           stopRingback();
-          setUi('active');
-          setActiveSince((prev) => prev ?? Date.now());
-          if (remoteStreamRef.current) {
-            attachRemoteAudio(remoteAudioRef.current, remoteStreamRef.current);
+          setUi((prev) => (prev === 'active' ? prev : 'connecting'));
+          if (
+            peer.iceConnectionState === 'connected' ||
+            peer.iceConnectionState === 'completed' ||
+            peer.connectionState === 'connected'
+          ) {
+            markMediaLive();
           }
         } catch (err) {
           setError(err instanceof Error ? err.message : 'Call connect failed');
@@ -458,6 +490,7 @@ export function useTicketAudioCall({
     enabled,
     ensurePcAsCaller,
     flushPendingIce,
+    markMediaLive,
     remoteCall,
     stopRingback,
     ticketId,
@@ -477,7 +510,6 @@ export function useTicketAudioCall({
     };
   }, [cleanup, ticketId]);
 
-  // Keep trying to play remote audio while on call (autoplay policies).
   useEffect(() => {
     if (ui !== 'active' && ui !== 'connecting') return;
     const id = window.setInterval(() => {
@@ -488,12 +520,10 @@ export function useTicketAudioCall({
     return () => window.clearInterval(id);
   }, [ui]);
 
-  // Stop ringback once connected / left calling.
   useEffect(() => {
     if (ui !== 'calling') stopRingback();
   }, [stopRingback, ui]);
 
-  // Heartbeat so the other side drops the call if we refresh / go offline.
   useEffect(() => {
     if (!enabled || !ticketId || !inCallUi(ui)) return;
     const beat = () => {
@@ -504,7 +534,6 @@ export function useTicketAudioCall({
     return () => window.clearInterval(id);
   }, [enabled, ticketId, ui]);
 
-  // Refresh / tab close → end call for both sides immediately.
   useEffect(() => {
     const leave = () => {
       if (!ticketIdRef.current || !inCallUi(uiRef.current)) return;
@@ -523,11 +552,18 @@ export function useTicketAudioCall({
     setActiveSince(null);
   }, [ui]);
 
+  // Prefetch ICE (TURN) as soon as call UI mounts.
+  useEffect(() => {
+    if (!enabled) return;
+    void loadIceServers();
+  }, [enabled]);
+
   return {
     ui,
     error,
     muted,
     activeSince,
+    hasRemoteAudio,
     remoteAudioRef,
     startCall,
     acceptCall,

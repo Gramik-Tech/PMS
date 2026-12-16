@@ -38,6 +38,12 @@ export class SupportTicketsController {
     return this.supportTickets.incomingCalls(user);
   }
 
+  @Get('webrtc-ice')
+  @RequirePermissions(PermissionKey.TICKETS_READ)
+  webrtcIce() {
+    return this.supportTickets.webrtcIceConfig();
+  }
+
   @Get('peer-calls/:callId')
   @RequirePermissions(PermissionKey.TICKETS_READ)
   getPeerCall(@CurrentUser() user: AuthUser, @Param('callId') callId: string) {
