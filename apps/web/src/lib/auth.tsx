@@ -7,7 +7,8 @@ type User = {
   fullName: string;
   roles: string[];
   permissions: string[];
-  employee?: { id: string } | null;
+  employee?: { id: string; departmentId?: string | null } | null;
+  departmentId?: string | null;
   mustChangePassword?: boolean;
 };
 

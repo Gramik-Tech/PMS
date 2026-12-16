@@ -48,6 +48,7 @@ export class AuthService {
         fullName: user.fullName,
         roles: user.roles.map((r) => r.role.key),
         employeeId: user.employeeProfile?.id ?? null,
+        departmentId: user.employeeProfile?.departmentId ?? null,
         mustChangePassword: user.mustChangePassword,
       },
       ...tokens,
@@ -135,6 +136,7 @@ export class AuthService {
         ),
       ],
       employee: user.employeeProfile,
+      departmentId: user.employeeProfile?.departmentId ?? null,
       mustChangePassword: user.mustChangePassword,
     };
   }

@@ -13,6 +13,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { adminDepartmentEmployeeWhere } from '../../common/admin-department-scope.util';
 import {
   AssignTaskDto,
   CommentTaskDto,
@@ -249,6 +250,7 @@ export class TasksService {
         where: {
           deletedAt: null,
           status: 'ACTIVE',
+          ...adminDepartmentEmployeeWhere(user),
           user: {
             isActive: true,
             // Daily Employee Task Planning is for working staff only —

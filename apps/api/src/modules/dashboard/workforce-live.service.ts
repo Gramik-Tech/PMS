@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   EmployeeStatus,
   GuestTicketStatus,
@@ -6,6 +6,12 @@ import {
   TaskStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
+import {
+  adminDepartmentEmployeeWhere,
+  isDepartmentScopedAdmin,
+  resolveScopedDepartmentId,
+} from '../../common/admin-department-scope.util';
 import {
   endOfIstDay,
   formatIstDate,
@@ -62,6 +68,8 @@ type LiveQuery = {
   departmentId?: string;
   search?: string;
   availability?: string;
+  /** When set (department-scoped ADMIN), only that dept is visible in filters too. */
+  scopedDepartmentId?: string;
 };
 
 @Injectable()
@@ -134,7 +142,11 @@ export class WorkforceLiveService {
       where: {
         ...WORKFORCE_WHERE,
         ...(query.location ? { location: query.location as any } : {}),
-        ...(query.departmentId ? { departmentId: query.departmentId } : {}),
+        ...(query.departmentId
+          ? { departmentId: query.departmentId }
+          : query.scopedDepartmentId
+            ? { departmentId: query.scopedDepartmentId }
+            : {}),
       },
       select: {
         id: true,
@@ -368,7 +380,12 @@ export class WorkforceLiveService {
         select: { id: true, status: true, assignedToId: true },
       }),
       this.prisma.department.findMany({
-        where: { deletedAt: null },
+        where: {
+          deletedAt: null,
+          ...(query.scopedDepartmentId || query.departmentId
+            ? { id: query.scopedDepartmentId || query.departmentId }
+            : {}),
+        },
         select: { id: true, name: true },
         orderBy: { name: 'asc' },
       }),
@@ -694,13 +711,17 @@ export class WorkforceLiveService {
     };
   }
 
-  async employeeDetail(employeeId: string, date?: string) {
+  async employeeDetail(employeeId: string, date?: string, actor?: AuthUser) {
     const { dateStr, from, to } = this.resolveDate(date);
     const now = new Date();
     const leaveDate = this.toLeaveDate(dateStr);
 
     const emp = await this.prisma.employeeProfile.findFirst({
-      where: { id: employeeId, ...WORKFORCE_WHERE },
+      where: {
+        id: employeeId,
+        ...WORKFORCE_WHERE,
+        ...(actor ? adminDepartmentEmployeeWhere(actor) : {}),
+      },
       select: {
         id: true,
         employeeCode: true,
@@ -712,9 +733,19 @@ export class WorkforceLiveService {
         department: { select: { id: true, name: true } },
       },
     });
-    if (!emp) throw new NotFoundException('Employee not found');
+    if (!emp) {
+      if (actor && isDepartmentScopedAdmin(actor)) {
+        throw new ForbiddenException('Employee is outside your department');
+      }
+      throw new NotFoundException('Employee not found');
+    }
 
-    const full = await this.overview({ date: dateStr });
+    const scopedDept = actor ? resolveScopedDepartmentId(actor, null) : undefined;
+    const full = await this.overview({
+      date: dateStr,
+      departmentId: scopedDept,
+      scopedDepartmentId: scopedDept,
+    });
     const employeeRow = full.employees.find((e) => e.id === employeeId) || null;
 
     const leave = await this.prisma.employeeDayLeave.findFirst({

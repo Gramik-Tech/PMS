@@ -33,20 +33,20 @@ export class EmployeesController {
 
   @Get()
   @RequirePermissions(PermissionKey.EMPLOYEES_READ)
-  list(@Query('search') search?: string) {
-    return this.employees.list(search);
+  list(@CurrentUser() user: AuthUser, @Query('search') search?: string) {
+    return this.employees.list(user, search);
   }
 
   @Get('departments')
   @RequirePermissions(PermissionKey.EMPLOYEES_READ)
-  listDepartments() {
-    return this.employees.listDepartments();
+  listDepartments(@CurrentUser() user: AuthUser) {
+    return this.employees.listDepartments(user);
   }
 
   @Post()
   @RequirePermissions(PermissionKey.EMPLOYEES_WRITE)
-  create(@Body() dto: CreateEmployeeDto) {
-    return this.employees.create(dto);
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateEmployeeDto) {
+    return this.employees.create(dto, user);
   }
 
   /** Planning-only day leaves for a date (not HR attendance). */
@@ -101,24 +101,32 @@ export class EmployeesController {
     @Body() dto: UpsertDayLeaveDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.employees.upsertDayLeave(id, dto, user.userId);
+    return this.employees.upsertDayLeave(id, dto, user.userId, user);
   }
 
   @Delete(':id/day-leave')
   @RequirePermissions(PermissionKey.EMPLOYEES_WRITE)
-  removeDayLeave(@Param('id') id: string, @Query('date') date?: string) {
-    return this.employees.removeDayLeave(id, date);
+  removeDayLeave(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Query('date') date?: string,
+  ) {
+    return this.employees.removeDayLeave(id, date, user);
   }
 
   @Get(':id')
   @RequirePermissions(PermissionKey.EMPLOYEES_READ)
-  get(@Param('id') id: string) {
-    return this.employees.get(id);
+  get(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.employees.get(id, user);
   }
 
   @Put(':id')
   @RequirePermissions(PermissionKey.EMPLOYEES_WRITE)
-  update(@Param('id') id: string, @Body() dto: UpdateEmployeeDto) {
-    return this.employees.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateEmployeeDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.employees.update(id, dto, user);
   }
 }

@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PresenceStatus, SystemRole, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { adminDepartmentEmployeeWhere } from '../../common/admin-department-scope.util';
 
 /** Hide Super Admin + Project Manager from workforce boards; team leads still show. */
 const WORKFORCE_EMPLOYEE_WHERE = {
@@ -20,10 +22,11 @@ const WORKFORCE_EMPLOYEE_WHERE = {
 export class DashboardService {
   constructor(private prisma: PrismaService) {}
 
-  async summary() {
+  async summary(user?: AuthUser) {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
     const offlineThreshold = new Date(Date.now() - 3 * 60 * 1000);
+    const deptScope = user ? adminDepartmentEmployeeWhere(user) : {};
 
     const [
       totalEmployees,
@@ -41,7 +44,9 @@ export class DashboardService {
       recentActivity,
       taskByStatus,
     ] = await Promise.all([
-      this.prisma.employeeProfile.count({ where: WORKFORCE_EMPLOYEE_WHERE }),
+      this.prisma.employeeProfile.count({
+        where: { ...WORKFORCE_EMPLOYEE_WHERE, ...deptScope },
+      }),
       this.prisma.monitoringDevice.count({
         where: {
           isRevoked: false,
@@ -122,7 +127,7 @@ export class DashboardService {
     const online =
       activeEmployees + idleEmployees + lockedEmployees + pausedEmployees;
     const offlineEmployees = Math.max(0, totalEmployees - online);
-    const workforce = await this.workforce();
+    const workforce = await this.workforce(user);
 
     return {
       employees: {
@@ -182,12 +187,13 @@ export class DashboardService {
   }
 
   /** Employee-safe board: all non-admin employees + free/busy from active timers. */
-  async workforce() {
+  async workforce(user?: AuthUser) {
     const now = new Date();
     const startOfDay = this.startOfTodayIst(now);
+    const deptScope = user ? adminDepartmentEmployeeWhere(user) : {};
 
     const allEmployees = await this.prisma.employeeProfile.findMany({
-      where: WORKFORCE_EMPLOYEE_WHERE,
+      where: { ...WORKFORCE_EMPLOYEE_WHERE, ...deptScope },
       select: {
         id: true,
         employeeCode: true,

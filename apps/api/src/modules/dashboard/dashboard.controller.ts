@@ -4,6 +4,8 @@ import { DashboardService } from './dashboard.service';
 import { WorkforceLiveService } from './workforce-live.service';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { resolveScopedDepartmentId } from '../../common/admin-department-scope.util';
 
 @Controller('dashboard')
 @UseGuards(PermissionsGuard)
@@ -15,15 +17,15 @@ export class DashboardController {
 
   @Get('summary')
   @RequirePermissions(PermissionKey.MONITORING_READ)
-  summary() {
-    return this.dashboard.summary();
+  summary(@CurrentUser() user: AuthUser) {
+    return this.dashboard.summary(user);
   }
 
   /** Available to employees (tasks.read) — All employees + Free from task board. */
   @Get('workforce')
   @RequirePermissions(PermissionKey.TASKS_READ)
-  workforce() {
-    return this.dashboard.workforce();
+  workforce(@CurrentUser() user: AuthUser) {
+    return this.dashboard.workforce(user);
   }
 
   /**
@@ -33,6 +35,7 @@ export class DashboardController {
   @Get('workforce-live')
   @RequirePermissions(PermissionKey.TASKS_READ)
   workforceLive(
+    @CurrentUser() user: AuthUser,
     @Query('date') date?: string,
     @Query('location') location?: string,
     @Query('departmentId') departmentId?: string,
@@ -42,15 +45,20 @@ export class DashboardController {
     return this.workforceLiveService.overview({
       date,
       location,
-      departmentId,
+      departmentId: resolveScopedDepartmentId(user, departmentId),
       search,
       availability,
+      scopedDepartmentId: resolveScopedDepartmentId(user, null),
     });
   }
 
   @Get('workforce-live/employees/:id')
   @RequirePermissions(PermissionKey.TASKS_READ)
-  workforceLiveEmployee(@Param('id') id: string, @Query('date') date?: string) {
-    return this.workforceLiveService.employeeDetail(id, date);
+  workforceLiveEmployee(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('date') date?: string,
+  ) {
+    return this.workforceLiveService.employeeDetail(id, date, user);
   }
 }

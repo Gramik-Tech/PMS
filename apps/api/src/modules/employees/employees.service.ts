@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -12,6 +13,11 @@ import {
   TaskStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
+import {
+  adminDepartmentEmployeeWhere,
+  isDepartmentScopedAdmin,
+} from '../../common/admin-department-scope.util';
 import { formatIstDate } from '../kpis/kpi-dashboard.util';
 import { MailService } from '../mail/mail.service';
 import { FreeFromTaskService } from '../notifications/free-from-task.service';
@@ -45,7 +51,7 @@ export class EmployeesService {
     private mail: MailService,
   ) {}
 
-  async listDepartments() {
+  async listDepartments(user?: AuthUser) {
     await Promise.all(
       DEFAULT_DEPARTMENTS.map((name) =>
         this.prisma.department.upsert({
@@ -56,6 +62,15 @@ export class EmployeesService {
       ),
     );
 
+    if (user && isDepartmentScopedAdmin(user)) {
+      if (!user.departmentId) return [];
+      const row = await this.prisma.department.findFirst({
+        where: { id: user.departmentId, deletedAt: null },
+        select: { id: true, name: true },
+      });
+      return row ? [row] : [];
+    }
+
     const preferred: string[] = [...DEFAULT_DEPARTMENTS];
     const rows = await this.prisma.department.findMany({
       where: { deletedAt: null, name: { in: preferred } },
@@ -65,10 +80,21 @@ export class EmployeesService {
     return rows;
   }
 
-  async list(search?: string) {
+  private assertAdminCanAccessEmployee(
+    user: AuthUser,
+    emp: { departmentId: string | null },
+  ) {
+    if (!isDepartmentScopedAdmin(user)) return;
+    if (!user.departmentId || emp.departmentId !== user.departmentId) {
+      throw new ForbiddenException('Employee is outside your department');
+    }
+  }
+
+  async list(user: AuthUser, search?: string) {
     const employees = await this.prisma.employeeProfile.findMany({
       where: {
         deletedAt: null,
+        ...adminDepartmentEmployeeWhere(user),
         // Super Admin stays out of workforce lists; Admin users still show
         user: {
           roles: {
@@ -158,7 +184,7 @@ export class EmployeesService {
     });
   }
 
-  async get(id: string) {
+  async get(id: string, actor?: AuthUser) {
     const emp = await this.prisma.employeeProfile.findFirst({
       where: { id, deletedAt: null },
       include: {
@@ -170,10 +196,11 @@ export class EmployeesService {
       },
     });
     if (!emp) throw new NotFoundException('Employee not found');
+    if (actor) this.assertAdminCanAccessEmployee(actor, emp);
     return emp;
   }
 
-  async create(dto: CreateEmployeeDto) {
+  async create(dto: CreateEmployeeDto, actor?: AuthUser) {
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
@@ -182,6 +209,14 @@ export class EmployeesService {
     const roleKey = dto.role ?? SystemRole.EMPLOYEE;
     const role = await this.prisma.role.findUnique({ where: { key: roleKey } });
     if (!role) throw new BadRequestException('Role not seeded');
+
+    let departmentId = dto.departmentId;
+    if (actor && isDepartmentScopedAdmin(actor)) {
+      if (!actor.departmentId) {
+        throw new BadRequestException('Your admin account has no department assigned');
+      }
+      departmentId = actor.departmentId;
+    }
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
     const email = dto.email.toLowerCase();
@@ -201,7 +236,7 @@ export class EmployeesService {
         data: {
           userId: user.id,
           employeeCode: dto.employeeCode,
-          departmentId: dto.departmentId,
+          departmentId,
           designation: dto.designation,
           location: dto.location ?? EmployeeLocation.NOIDA,
           reportingManagerId: dto.reportingManagerId,
@@ -240,8 +275,16 @@ export class EmployeesService {
     return created;
   }
 
-  async update(id: string, dto: UpdateEmployeeDto) {
-    await this.get(id);
+  async update(id: string, dto: UpdateEmployeeDto, actor?: AuthUser) {
+    const existing = await this.get(id, actor);
+    if (
+      actor &&
+      isDepartmentScopedAdmin(actor) &&
+      dto.departmentId !== undefined &&
+      dto.departmentId !== existing.departmentId
+    ) {
+      throw new ForbiddenException('Cannot move employees to another department');
+    }
     if (dto.fullName !== undefined || dto.isActive !== undefined) {
       const emp = await this.prisma.employeeProfile.findUniqueOrThrow({ where: { id } });
       await this.prisma.user.update({
@@ -308,8 +351,13 @@ export class EmployeesService {
     };
   }
 
-  async upsertDayLeave(employeeId: string, dto: UpsertDayLeaveDto, createdById: string) {
-    await this.get(employeeId);
+  async upsertDayLeave(
+    employeeId: string,
+    dto: UpsertDayLeaveDto,
+    createdById: string,
+    actor?: AuthUser,
+  ) {
+    await this.get(employeeId, actor);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dto.date)) {
       throw new BadRequestException('date must be YYYY-MM-DD');
     }
@@ -346,8 +394,8 @@ export class EmployeesService {
     };
   }
 
-  async removeDayLeave(employeeId: string, date?: string) {
-    await this.get(employeeId);
+  async removeDayLeave(employeeId: string, date?: string, actor?: AuthUser) {
+    await this.get(employeeId, actor);
     const dateStr =
       date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : formatIstDate(new Date());
     const leaveDate = toLeaveDate(dateStr);

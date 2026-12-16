@@ -46,6 +46,10 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const { hasPermission, user } = useAuth();
   const canWrite = hasPermission('employees.write');
   const isSuperAdmin = Boolean(user?.roles?.includes('SUPER_ADMIN'));
+  const isDeptScopedAdmin =
+    Boolean(user?.roles?.includes('ADMIN')) && !isSuperAdmin;
+  const lockedDepartmentId =
+    user?.departmentId || user?.employee?.departmentId || '';
 
   const [form, setForm] = useState<EmployeeFormState>(emptyForm);
   const [loading, setLoading] = useState(mode === 'edit');
@@ -88,6 +92,15 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
       .then(setDepartments)
       .catch((e) => push(e instanceof Error ? e.message : 'Failed to load departments'));
   }, [canWrite, push]);
+
+  useEffect(() => {
+    if (!isDeptScopedAdmin || !lockedDepartmentId) return;
+    setForm((prev) =>
+      prev.departmentId === lockedDepartmentId
+        ? prev
+        : { ...prev, departmentId: lockedDepartmentId },
+    );
+  }, [isDeptScopedAdmin, lockedDepartmentId]);
 
   useEffect(() => {
     if (mode !== 'edit' || !id || !canWrite) return;
@@ -280,8 +293,10 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
               className="input"
               value={form.departmentId}
               onChange={(e) => setField('departmentId', e.target.value)}
+              disabled={isDeptScopedAdmin}
+              required={isDeptScopedAdmin}
             >
-              <option value="">No department</option>
+              {!isDeptScopedAdmin ? <option value="">No department</option> : null}
               {departmentOptions.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}

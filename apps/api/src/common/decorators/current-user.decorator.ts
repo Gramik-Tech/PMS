@@ -6,6 +6,8 @@ export type AuthUser = {
   roles: string[];
   permissions: string[];
   employeeId?: string | null;
+  /** From EmployeeProfile — used to scope ADMIN to their department. */
+  departmentId?: string | null;
 };
 
 export const CurrentUser = createParamDecorator((data: unknown, ctx: ExecutionContext) => {
