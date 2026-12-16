@@ -6,9 +6,13 @@ import {
   PMS_TIMER_CHANGED,
 } from '../lib/activeTimer';
 import { useAuth } from '../lib/auth';
+import { stopTimerKeepalive } from '../lib/stopTimerKeepalive';
 import { useToast } from '../lib/toast';
 
 type LeaveIntent = 'logout' | null;
+
+/** Browser / OS idle: stop the work timer after this many minutes with no input. */
+const IDLE_STOP_MS = 10 * 60 * 1000;
 
 function workLabel(active: ActiveTimerResponse | null) {
   if (!active?.item) return 'this work';
@@ -100,7 +104,8 @@ export function ActiveWorkGuard() {
     };
   }, [refresh]);
 
-  // After reload: keep / restore the same timer — never leave Free after refresh.
+  // Soft refresh only: unload stops the timer; reload restarts from snap so work continues.
+  // True browser close stays stopped (no reload → no restart).
   useEffect(() => {
     if (!user) return;
     const nav = performance.getEntriesByType('navigation')[0] as
@@ -108,11 +113,9 @@ export function ActiveWorkGuard() {
       | undefined;
     const snap = readUnloadSnap();
     clearUnloadSnap();
-    // Also treat back-forward / some browsers that don't report "reload" but we have a fresh snap.
-    const looksLikeReload =
-      nav?.type === 'reload' ||
-      (Boolean(snap?.id) && Date.now() - (snap?.at || 0) < 15_000);
-    if (!looksLikeReload) return;
+    if (nav?.type !== 'reload') return;
+    if (!snap?.id || !snap.kind) return;
+    if (Date.now() - (snap.at || 0) > 120_000) return;
 
     let cancelled = false;
     void (async () => {
@@ -123,8 +126,6 @@ export function ActiveWorkGuard() {
           setActive(data);
           return;
         }
-        if (!snap?.id || !snap.kind) return;
-        if (Date.now() - (snap.at || 0) > 120_000) return;
         if (snap.kind === 'TASK') {
           await api(`/it/tasks/${snap.id}/timer/start`, { method: 'POST', body: '{}' });
         } else {
@@ -152,11 +153,12 @@ export function ActiveWorkGuard() {
     return () => document.documentElement.classList.remove('has-active-work');
   }, [isRunning]);
 
-  // Refresh / tab close: never stop the timer — only save a restore snap.
+  // Tab / browser close: stop timer immediately (keepalive), keep snap for reload restore only.
   useEffect(() => {
     if (!isRunning) return;
-    const onPageHide = (e: PageTransitionEvent) => {
-      if (e.persisted) return;
+    const stopOnUnload = (e: PageTransitionEvent | Event) => {
+      if ('persisted' in e && (e as PageTransitionEvent).persisted) return;
+      if (stoppingOnLeaveRef.current) return;
       const current = activeRef.current;
       if (!current?.active || !current.item || !current.kind) return;
       writeUnloadSnap({
@@ -164,10 +166,92 @@ export function ActiveWorkGuard() {
         id: current.item.id,
         at: Date.now(),
       });
+      stoppingOnLeaveRef.current = true;
+      stopTimerKeepalive(current.kind, current.item.id);
     };
-    window.addEventListener('pagehide', onPageHide);
-    return () => window.removeEventListener('pagehide', onPageHide);
+    window.addEventListener('pagehide', stopOnUnload);
+    window.addEventListener('beforeunload', stopOnUnload);
+    return () => {
+      window.removeEventListener('pagehide', stopOnUnload);
+      window.removeEventListener('beforeunload', stopOnUnload);
+    };
   }, [isRunning]);
+
+  // 10 min with no input (or tab left hidden) → stop timer.
+  useEffect(() => {
+    if (!isRunning) return;
+    let lastActivityAt = Date.now();
+    let stoppedForIdle = false;
+
+    const markActivity = () => {
+      if (document.visibilityState === 'hidden') return;
+      lastActivityAt = Date.now();
+    };
+
+    const tick = () => {
+      if (stoppedForIdle || stoppingOnLeaveRef.current) return;
+      const idleFor = Date.now() - lastActivityAt;
+      if (idleFor < IDLE_STOP_MS) return;
+      const current = activeRef.current;
+      if (!current?.active || !current.item || !current.kind) return;
+      stoppedForIdle = true;
+      stoppingOnLeaveRef.current = true;
+      const kind = current.kind;
+      const id = current.item.id;
+      const label = workLabel(current);
+      void (async () => {
+        try {
+          if (kind === 'TASK') {
+            await api(`/it/tasks/${id}/timer/stop`, { method: 'POST', body: '{}' });
+          } else {
+            await api(`/support/tickets/${id}/timer/stop`, {
+              method: 'POST',
+              body: '{}',
+            });
+          }
+          notifyTimerChanged();
+          setActive({ active: false, kind: null, item: null });
+          setFreedNotice({ label });
+          push('Timer stopped — idle for 10 minutes');
+        } catch {
+          stoppedForIdle = false;
+          stoppingOnLeaveRef.current = false;
+        }
+      })();
+    };
+
+    const onVisibility = () => {
+      // Leaving the tab starts the idle clock from this moment if already active.
+      if (document.visibilityState === 'hidden') {
+        lastActivityAt = Math.min(lastActivityAt, Date.now());
+      } else {
+        lastActivityAt = Date.now();
+      }
+    };
+
+    const activityEvents: (keyof WindowEventMap)[] = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'touchstart',
+      'scroll',
+      'wheel',
+    ];
+    for (const ev of activityEvents) {
+      window.addEventListener(ev, markActivity, { passive: true });
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    const poll = window.setInterval(tick, 15_000);
+    tick();
+
+    return () => {
+      window.clearInterval(poll);
+      for (const ev of activityEvents) {
+        window.removeEventListener(ev, markActivity);
+      }
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isRunning, push]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -318,9 +402,9 @@ export function ActiveWorkGuard() {
             </div>
             <h3 id="active-work-modal-title">Leave while timer is running?</h3>
             <p>
-              Refresh / tab close pe timer <strong>chalta rehta hai</strong>. Logout se
-              pehle Stop timer choose karo. Super Admin / Project Manager ko har 5 minute
-              notification milegi.
+              Browser close ya 10 min idle pe timer <strong>auto band</strong> ho jata hai.
+              Logout se pehle Stop timer choose karo. Super Admin / Project Manager ko har
+              5 minute notification milegi.
             </p>
             <p className="active-work-modal-task">
               Current {kindLabel}: <strong>{label}</strong>

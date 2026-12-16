@@ -12,7 +12,7 @@ import { mkdtemp, readFile, unlink, rmdir } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
 import screenshot from 'screenshot-desktop';
-import { agentFetch } from './api';
+import { agentFetch, userFetch } from './api';
 import { store } from './store';
 import { enqueue, flushQueue } from './offline-queue';
 import { isWithinWorkHours } from './schedule';
@@ -29,11 +29,13 @@ export class MonitorService {
   private config: AgentConfig | null = null;
   private presence: 'ACTIVE' | 'IDLE' | 'LOCKED' | 'PAUSED' = 'ACTIVE';
   private lastHeartbeatAt = Date.now();
+  private lastPresence: 'ACTIVE' | 'IDLE' | 'LOCKED' | 'PAUSED' = 'ACTIVE';
 
   async bootstrap() {
     this.config = await agentFetch<AgentConfig>('/agent/config');
     powerMonitor.on('lock-screen', () => {
       this.presence = 'LOCKED';
+      void this.stopActiveTimerIfIdle('LOCKED');
     });
     powerMonitor.on('unlock-screen', () => {
       this.presence = 'ACTIVE';
@@ -112,7 +114,7 @@ export class MonitorService {
     const heartbeatSec = cfg?.heartbeatIntervalSeconds || 60;
     const heartbeatMs = heartbeatSec * 1000;
     const screenshotMs = (cfg?.screenshotIntervalMinutes || 15) * 60 * 1000;
-    const idleThresholdSec = (cfg?.idleDetectionMinutes || 5) * 60;
+    const idleThresholdSec = (cfg?.idleDetectionMinutes || 10) * 60;
 
     this.heartbeatTimer = setInterval(() => {
       void this.tickHeartbeat(idleThresholdSec, heartbeatSec);
@@ -125,8 +127,35 @@ export class MonitorService {
     void this.tickHeartbeat(idleThresholdSec, heartbeatSec);
   }
 
+  /** Stop running task/ticket timer when OS goes idle / locked for the policy window. */
+  private async stopActiveTimerIfIdle(_reason: 'IDLE' | 'LOCKED') {
+    if (!store.get('accessToken')) return;
+    try {
+      const active = await userFetch<{
+        active: boolean;
+        kind: 'TASK' | 'TICKET' | null;
+        item: { id: string } | null;
+      }>('/it/tasks/active-timer');
+      if (!active?.active || !active.item || !active.kind) return;
+      const path =
+        active.kind === 'TASK'
+          ? `/it/tasks/${active.item.id}/timer/stop`
+          : `/support/tickets/${active.item.id}/timer/stop`;
+      await userFetch(path, { method: 'POST', body: '{}' });
+    } catch {
+      /* ignore — user may not be signed in on agent */
+    }
+  }
+
   private async tickHeartbeat(idleThresholdSec: number, heartbeatSec: number) {
     this.refreshPresence(idleThresholdSec);
+    if (
+      (this.presence === 'IDLE' || this.presence === 'LOCKED') &&
+      this.lastPresence !== this.presence
+    ) {
+      void this.stopActiveTimerIfIdle(this.presence);
+    }
+    this.lastPresence = this.presence;
 
     const elapsedSec = Math.max(
       1,

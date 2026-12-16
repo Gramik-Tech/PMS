@@ -126,7 +126,7 @@ export type AgentEventType = (typeof AgentEventType)[keyof typeof AgentEventType
 
 export const DEFAULT_MONITORING_POLICY = {
   heartbeatIntervalSeconds: 60,
-  idleDetectionMinutes: 5,
+  idleDetectionMinutes: 10,
   screenshotIntervalMinutes: 15,
   allowOverlappingTimers: false,
   captureOnlyDuringWorkHours: true,
