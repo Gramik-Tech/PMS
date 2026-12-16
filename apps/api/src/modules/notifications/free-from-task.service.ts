@@ -1,14 +1,36 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EmployeeStatus, NotificationType, SystemRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { formatIstDate } from '../kpis/kpi-dashboard.util';
+import { formatIstDate, IST } from '../kpis/kpi-dashboard.util';
 
 const FIVE_MIN_MS = 5 * 60 * 1000;
 const TICK_MS = 60_000;
 
+/** Free-from-task alerts only during this IST window (inclusive). */
+const NOTIFY_WINDOW_START_MIN = 9 * 60 + 30; // 09:30
+const NOTIFY_WINDOW_END_MIN = 18 * 60 + 30; // 18:30
+
 function toLeaveDate(dateStr: string): Date {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d));
+}
+
+/** Minutes since midnight in Asia/Kolkata. */
+function istMinutesNow(now = new Date()): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: IST,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+  return hour * 60 + minute;
+}
+
+export function isWithinFreeNotifyWindow(now = new Date()): boolean {
+  const mins = istMinutesNow(now);
+  return mins >= NOTIFY_WINDOW_START_MIN && mins <= NOTIFY_WINDOW_END_MIN;
 }
 
 @Injectable()
@@ -40,8 +62,22 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     await this.prisma.employeeFreeFromTaskWatch.upsert({
       where: { employeeId },
-      create: { employeeId, freeSince: now, lastNotifiedAt: null },
-      update: { freeSince: now, lastNotifiedAt: null },
+      create: { employeeId, freeSince: now, lastNotifiedAt: null, onBreak: false },
+      update: { freeSince: now, lastNotifiedAt: null, onBreak: false },
+    });
+  }
+
+  /** Break: keep a watch row but suppress free-from-task notifications. */
+  async markBreak(employeeId: string) {
+    if (await this.isOnLeaveToday(employeeId)) {
+      await this.clearFree(employeeId);
+      return;
+    }
+    const now = new Date();
+    await this.prisma.employeeFreeFromTaskWatch.upsert({
+      where: { employeeId },
+      create: { employeeId, freeSince: now, lastNotifiedAt: null, onBreak: true },
+      update: { onBreak: true, lastNotifiedAt: null },
     });
   }
 
@@ -67,6 +103,11 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
+      // Outside work notify hours — do not send (keep watches for later).
+      if (!isWithinFreeNotifyWindow()) {
+        return;
+      }
+
       const now = Date.now();
       const watches = await this.prisma.employeeFreeFromTaskWatch.findMany({
         include: {
@@ -95,9 +136,14 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
 
-        // Day leave ("Mark On Leave") — no free-from-task notifications.
+        // Day leave / status ON_LEAVE — no free-from-task notifications.
         if (await this.isOnLeaveToday(watch.employeeId, emp.status)) {
           await this.clearFree(watch.employeeId);
+          continue;
+        }
+
+        // On break — suppress (do not clear; resume when they leave break).
+        if (watch.onBreak) {
           continue;
         }
 

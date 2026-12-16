@@ -129,8 +129,12 @@ export class TasksController {
 
   @Post(':id/timer/stop')
   @RequirePermissions(PermissionKey.TASKS_WRITE)
-  stopTimer(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.tasks.stopTimer(id, user);
+  stopTimer(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body?: { reason?: string },
+  ) {
+    return this.tasks.stopTimer(id, user, body?.reason);
   }
 
   @Post(':id/comments')

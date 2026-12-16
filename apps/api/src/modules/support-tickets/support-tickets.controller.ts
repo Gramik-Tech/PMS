@@ -123,7 +123,11 @@ export class SupportTicketsController {
 
   @Post('tickets/:id/timer/stop')
   @RequirePermissions(PermissionKey.TICKETS_WRITE)
-  stopTimer(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.supportTickets.stopTimer(user, id);
+  stopTimer(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body?: { reason?: string },
+  ) {
+    return this.supportTickets.stopTimer(user, id, body?.reason);
   }
 }

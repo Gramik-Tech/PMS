@@ -978,7 +978,7 @@ export class TasksService {
     return session;
   }
 
-  async stopTimer(id: string, user: AuthUser) {
+  async stopTimer(id: string, user: AuthUser, reason?: string) {
     if (!user.employeeId) throw new ForbiddenException('Employee profile required');
     const session = await this.prisma.itTaskWorkSession.findFirst({
       where: { taskId: id, employeeId: user.employeeId, isActive: true },
@@ -1004,7 +1004,11 @@ export class TasksService {
       data: { actualHours: Number(((total._sum.durationSec || 0) / 3600).toFixed(2)) },
     });
 
-    await this.freeFromTask.markFree(user.employeeId);
+    if (String(reason || '').toUpperCase() === 'BREAK') {
+      await this.freeFromTask.markBreak(user.employeeId);
+    } else {
+      await this.freeFromTask.markFree(user.employeeId);
+    }
 
     return updated;
   }

@@ -591,7 +591,7 @@ export class SupportTicketsService {
     return this.get(user, id);
   }
 
-  async stopTimer(user: AuthUser, id: string) {
+  async stopTimer(user: AuthUser, id: string, reason?: string) {
     if (!user.employeeId) {
       throw new ForbiddenException('Employee profile required to run timer');
     }
@@ -625,7 +625,11 @@ export class SupportTicketsService {
       data: { actualHours: Number(((total._sum.durationSec || 0) / 3600).toFixed(2)) },
     });
 
-    await this.freeFromTask.markFree(user.employeeId);
+    if (String(reason || '').toUpperCase() === 'BREAK') {
+      await this.freeFromTask.markBreak(user.employeeId);
+    } else {
+      await this.freeFromTask.markFree(user.employeeId);
+    }
 
     return this.get(user, id);
   }

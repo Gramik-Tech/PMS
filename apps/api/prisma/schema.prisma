@@ -320,6 +320,8 @@ model EmployeeFreeFromTaskWatch {
   employeeId     String   @id
   freeSince      DateTime
   lastNotifiedAt DateTime?
+  /// True while employee is on Break (header control) — suppress free-from-task alerts.
+  onBreak        Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

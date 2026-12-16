@@ -133,14 +133,15 @@ export function HeaderWorkControl() {
   const primaryLabel =
     mode === 'working' ? 'Break' : mode === 'break' ? 'Start' : 'Start';
 
-  async function stopTimer() {
+  async function stopTimer(reason?: 'BREAK') {
     if (!active?.item || !active.kind) return;
+    const body = JSON.stringify(reason ? { reason } : {});
     if (active.kind === 'TASK') {
-      await api(`/it/tasks/${active.item.id}/timer/stop`, { method: 'POST', body: '{}' });
+      await api(`/it/tasks/${active.item.id}/timer/stop`, { method: 'POST', body });
     } else {
       await api(`/support/tickets/${active.item.id}/timer/stop`, {
         method: 'POST',
-        body: '{}',
+        body,
       });
     }
   }
@@ -156,7 +157,7 @@ export function HeaderWorkControl() {
         title: active.item.title,
         brokeAt: new Date().toISOString(),
       };
-      await stopTimer();
+      await stopTimer('BREAK');
       writeBreak(snap);
       setBreakSnap(snap);
       setActive({ active: false, kind: null, item: null });
@@ -201,9 +202,22 @@ export function HeaderWorkControl() {
 
   async function goStop() {
     if (!active?.item || !active.kind) {
-      writeBreak(null);
-      setBreakSnap(null);
-      setMenuOpen(false);
+      // Ending break without a running timer → mark free for real.
+      setBusy(true);
+      try {
+        if (breakSnap) {
+          await api('/notifications/break/end', { method: 'POST', body: '{}' });
+        }
+        writeBreak(null);
+        setBreakSnap(null);
+        notifyTimerChanged();
+        push('Break ended');
+        setMenuOpen(false);
+      } catch (err) {
+        push(err instanceof Error ? err.message : 'Could not end break');
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     setBusy(true);
@@ -233,6 +247,8 @@ export function HeaderWorkControl() {
     try {
       if (active?.active && active.item) {
         await stopTimer();
+      } else if (breakSnap) {
+        await api('/notifications/break/end', { method: 'POST', body: '{}' });
       }
       if (kind === 'TASK') {
         await api(`/it/tasks/${id}/status`, {
