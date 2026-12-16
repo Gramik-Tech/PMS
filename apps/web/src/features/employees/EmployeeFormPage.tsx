@@ -20,6 +20,10 @@ const STATUSES = [
   { value: 'ON_LEAVE', label: 'On Leave' },
 ] as const;
 
+const DEPARTMENT_ORDER = ['Finance', 'IT', 'Marketing', 'Sales', 'Operations'];
+
+type DepartmentOption = { id: string; name: string };
+
 function emptyForm(): EmployeeFormState {
   return {
     fullName: '',
@@ -47,14 +51,20 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const [loading, setLoading] = useState(mode === 'edit');
   const [saving, setSaving] = useState(false);
   const [allEmployees, setAllEmployees] = useState<EmployeeMaster[]>([]);
+  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
 
-  const departments = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const e of allEmployees) {
-      if (e.department?.id) map.set(e.department.id, e.department.name);
-    }
-    return [...map.entries()].map(([value, label]) => ({ value, label }));
-  }, [allEmployees]);
+  const departmentOptions = useMemo(() => {
+    const rows = [...departments];
+    rows.sort((a, b) => {
+      const ai = DEPARTMENT_ORDER.indexOf(a.name);
+      const bi = DEPARTMENT_ORDER.indexOf(b.name);
+      if (ai === -1 && bi === -1) return a.name.localeCompare(b.name);
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+    return rows;
+  }, [departments]);
 
   const managers = useMemo(
     () =>
@@ -74,6 +84,9 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
     api<EmployeeMaster[]>('/employees')
       .then(setAllEmployees)
       .catch((e) => push(e instanceof Error ? e.message : 'Failed to load employees'));
+    api<DepartmentOption[]>('/employees/departments')
+      .then(setDepartments)
+      .catch((e) => push(e instanceof Error ? e.message : 'Failed to load departments'));
   }, [canWrite, push]);
 
   useEffect(() => {
@@ -83,6 +96,14 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
     api<EmployeeMaster>(`/employees/${id}`)
       .then((emp) => {
         if (cancelled) return;
+        const currentDepartment = emp.department;
+        if (currentDepartment?.id && currentDepartment.name) {
+          setDepartments((prev) =>
+            prev.some((d) => d.id === currentDepartment.id)
+              ? prev
+              : [...prev, { id: currentDepartment.id, name: currentDepartment.name }],
+          );
+        }
         setForm({
           fullName: emp.user.fullName || '',
           email: emp.user.email || '',
@@ -261,9 +282,9 @@ export function EmployeeFormPage({ mode }: { mode: 'create' | 'edit' }) {
               onChange={(e) => setField('departmentId', e.target.value)}
             >
               <option value="">No department</option>
-              {departments.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {d.label}
+              {departmentOptions.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
                 </option>
               ))}
             </select>

@@ -52,11 +52,13 @@ async function main() {
     },
   });
 
-  await prisma.department.upsert({
-    where: { name: 'Engineering' },
-    create: { name: 'Engineering', description: 'Product & Engineering' },
-    update: {},
-  });
+  for (const name of ['Engineering', 'Finance', 'IT', 'Marketing', 'Sales', 'Operations']) {
+    await prisma.department.upsert({
+      where: { name },
+      create: { name },
+      update: { deletedAt: null },
+    });
+  }
 
   const email = (process.env.SEED_SUPER_ADMIN_EMAIL || 'admin@pms.local').toLowerCase();
   const password = process.env.SEED_SUPER_ADMIN_PASSWORD || 'Lucknow@123';

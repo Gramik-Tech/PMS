@@ -37,6 +37,12 @@ export class EmployeesController {
     return this.employees.list(search);
   }
 
+  @Get('departments')
+  @RequirePermissions(PermissionKey.EMPLOYEES_READ)
+  listDepartments() {
+    return this.employees.listDepartments();
+  }
+
   @Post()
   @RequirePermissions(PermissionKey.EMPLOYEES_WRITE)
   create(@Body() dto: CreateEmployeeDto) {
