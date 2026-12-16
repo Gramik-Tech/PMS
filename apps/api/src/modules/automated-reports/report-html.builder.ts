@@ -1,5 +1,6 @@
 const DASHBOARD_URL = 'https://ticket.gramik.in/';
 const LOGO_URL = 'https://ticket.gramik.in/gramik-logo-light.png';
+const LOGO_DARK_URL = 'https://ticket.gramik.in/gramik-logo.png';
 const BRAND = '#134a39';
 const BRAND_SOFT = '#eff7f3';
 const BORDER = '#e5e7eb';
@@ -99,34 +100,42 @@ function kpiRow(cards: { label: string; value: string | number; accent?: string 
   return chunks.join('');
 }
 
-/** Compact summary cards for the redesigned evening report (3-up rows). */
-function summaryCard(label: string, value: string | number, accent = BRAND) {
+/** Compact summary cards for the redesigned evening report (4-up rows, reference style). */
+function summaryCard(
+  label: string,
+  value: string | number,
+  accent = BRAND,
+  icon = '•',
+) {
   return `
-    <td width="33.33%" style="padding:5px;vertical-align:top">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid ${BORDER};border-radius:12px">
+    <td width="25%" style="padding:4px;vertical-align:top">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid ${BORDER};border-radius:12px;box-shadow:0 1px 2px rgba(19,74,57,.04)">
         <tr>
-          <td style="padding:12px 14px;border-left:4px solid ${accent}">
-            <div style="font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:#6b7280">${esc(label)}</div>
-            <div style="font-size:20px;font-weight:700;color:${BRAND};margin-top:4px;line-height:1.2">${esc(value)}</div>
+          <td style="padding:12px 10px;text-align:center">
+            <div style="width:28px;height:28px;line-height:28px;margin:0 auto 6px;border-radius:999px;background:${accent}18;color:${accent};font-size:14px;font-weight:700">${esc(icon)}</div>
+            <div style="font-size:18px;font-weight:700;color:${BRAND};line-height:1.2">${esc(value)}</div>
+            <div style="font-size:10px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:#6b7280;margin-top:4px">${esc(label)}</div>
           </td>
         </tr>
       </table>
     </td>`;
 }
 
-function summaryCards(cards: { label: string; value: string | number; accent?: string }[]) {
+function summaryCards(
+  cards: { label: string; value: string | number; accent?: string; icon?: string }[],
+) {
   const chunks: string[] = [];
-  for (let i = 0; i < cards.length; i += 3) {
-    const slice = cards.slice(i, i + 3);
-    while (slice.length < 3) slice.push({ label: '', value: '' });
+  for (let i = 0; i < cards.length; i += 4) {
+    const slice = cards.slice(i, i + 4);
+    while (slice.length < 4) slice.push({ label: '', value: '' });
     chunks.push(`
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 2px">
         <tr>
           ${slice
             .map((c) =>
               c.label
-                ? summaryCard(c.label, c.value, c.accent)
-                : `<td width="33.33%" style="padding:5px"></td>`,
+                ? summaryCard(c.label, c.value, c.accent, c.icon)
+                : `<td width="25%" style="padding:4px"></td>`,
             )
             .join('')}
         </tr>
@@ -141,15 +150,86 @@ function statusPill(label: string) {
 }
 
 function statusBadge(kind: EveningStatusKind, label: string) {
-  const map: Record<EveningStatusKind, { bg: string; fg: string }> = {
-    completed: { bg: '#dcfce7', fg: '#15803d' },
-    closed: { bg: '#dcfce7', fg: '#15803d' },
-    progress: { bg: '#dbeafe', fg: '#1d4ed8' },
-    pending: { bg: '#ffedd5', fg: '#c2410c' },
-    overdue: { bg: '#fee2e2', fg: '#b91c1c' },
+  const map: Record<EveningStatusKind, { bg: string; fg: string; icon: string }> = {
+    completed: { bg: '#dcfce7', fg: '#15803d', icon: '✓' },
+    closed: { bg: '#dcfce7', fg: '#15803d', icon: '✓' },
+    progress: { bg: '#dbeafe', fg: '#1d4ed8', icon: '↻' },
+    pending: { bg: '#ffedd5', fg: '#c2410c', icon: '•' },
+    overdue: { bg: '#fee2e2', fg: '#b91c1c', icon: '!' },
   };
   const c = map[kind] || map.pending;
-  return `<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${c.bg};color:${c.fg};font-size:11px;font-weight:700;white-space:nowrap">${esc(label)}</span>`;
+  return `<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${c.bg};color:${c.fg};font-size:11px;font-weight:700;white-space:nowrap">${c.icon} ${esc(label)}</span>`;
+}
+
+/** Reference-style evening email shell: white header, logo left, title center, green date box. */
+function eveningShell(opts: {
+  title: string;
+  subtitle: string;
+  dateLabel: string;
+  generatedAt: string;
+  body: string;
+}) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${esc(opts.title)}</title>
+</head>
+<body style="margin:0;padding:0;background:#eef2f0;font-family:Segoe UI,Arial,Helvetica,sans-serif;color:#1f2937">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f0;padding:20px 10px">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:980px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid ${BORDER};box-shadow:0 8px 24px rgba(19,74,57,.06)">
+          <tr>
+            <td style="background:#ffffff;padding:22px 24px 18px;border-bottom:1px solid ${BORDER}">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td width="140" style="vertical-align:middle">
+                    <img src="${LOGO_DARK_URL}" alt="Gramik" width="118" style="display:block;height:auto;max-width:118px" />
+                  </td>
+                  <td style="vertical-align:middle;text-align:center;padding:0 12px">
+                    <div style="font-size:20px;font-weight:700;color:${BRAND};letter-spacing:-0.02em;line-height:1.25">${esc(opts.title)}</div>
+                    <div style="margin-top:6px;font-size:12px;color:#6b7280">${esc(opts.subtitle)}</div>
+                  </td>
+                  <td width="160" align="right" style="vertical-align:middle">
+                    <table role="presentation" cellpadding="0" cellspacing="0" style="display:inline-table;background:${BRAND};border-radius:12px">
+                      <tr>
+                        <td style="padding:10px 12px;color:#fff;text-align:center">
+                          <div style="font-size:10px;opacity:.85;text-transform:uppercase;letter-spacing:.04em">Report Date</div>
+                          <div style="font-size:15px;font-weight:700;margin-top:3px">${esc(opts.dateLabel)}</div>
+                          <div style="margin-top:4px;font-size:10px;opacity:.8">Automated Daily Report</div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 18px 8px">${opts.body}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 18px 8px;text-align:center">
+              <a href="${DASHBOARD_URL}" style="display:inline-block;background:${BRAND};color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:11px 20px;border-radius:999px">View Live Dashboard</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:${BRAND_SOFT};padding:14px 18px;border-top:1px solid #d1e7dd;text-align:center">
+              <div style="font-size:12px;color:#4b5563">This is an automated daily report from the Gramik PMS / Ticket System.</div>
+              <div style="margin-top:4px;font-size:11px;color:#9ca3af">Generated ${esc(opts.generatedAt)} IST · Asia/Kolkata</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="height:8px;background:linear-gradient(90deg,#0f3d2e,#1f6b52,#134a39)"></td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 }
 
 function avatar(name: string) {
@@ -374,16 +454,19 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
             const code = t.url
               ? `<a href="${esc(t.url)}" style="color:${BRAND};font-weight:700;text-decoration:none">${esc(t.code || '—')}</a>`
               : esc(t.code || '—');
-            return `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;color:#6b7280;font-size:11px">${i + 1}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap">${code}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827">${esc(t.title)}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;color:#4b5563;max-width:180px">${esc(t.description || '—')}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap">${esc(fmtDate(t.startDate))}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap">${esc(fmtDate(t.endDate))}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6">${statusBadge(t.statusKind, t.statusLabel)}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap;font-weight:600;color:${BRAND}">${esc(formatLockedDuration(t.takenSec))}</td>
-            </tr>`;
+            const bg = i % 2 ? '#fafafa' : '#fff';
+            return [
+              `<tr style="background:${bg}">`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;color:#6b7280;font-size:11px">${i + 1}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap">${code}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827">${esc(t.title)}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;color:#4b5563;max-width:180px">${esc(t.description || '-')}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap">${esc(fmtDate(t.startDate))}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap">${esc(fmtDate(t.endDate))}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap;font-weight:600;color:${BRAND}">${esc(formatLockedDuration(t.takenSec))}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6">${statusBadge(t.statusKind, t.statusLabel)}</td>`,
+              `</tr>`,
+            ].join('');
           })
           .join('');
 
@@ -393,16 +476,19 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
       : emp.tickets
           .map((t, i) => {
             const code = t.url
-              ? `<a href="${esc(t.url)}" style="color:${BRAND};font-weight:700;text-decoration:none">${esc(t.code || '—')}</a>`
-              : esc(t.code || '—');
-            return `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;color:#6b7280;font-size:11px">${i + 1}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap">${code}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827">${esc(t.subject)}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;color:#4b5563">${esc(t.requestedBy || '—')}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6">${statusBadge(t.statusKind, t.statusLabel)}</td>
-              <td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap;font-weight:600;color:${BRAND}">${esc(formatLockedDuration(t.takenSec))}</td>
-            </tr>`;
+              ? `<a href="${esc(t.url)}" style="color:${BRAND};font-weight:700;text-decoration:none">${esc(t.code || '-')}</a>`
+              : esc(t.code || '-');
+            const bg = i % 2 ? '#fafafa' : '#fff';
+            return [
+              `<tr style="background:${bg}">`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;color:#6b7280;font-size:11px">${i + 1}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap">${code}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827">${esc(t.subject)}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;color:#4b5563">${esc(t.requestedBy || '-')}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap;font-weight:600;color:${BRAND}">${esc(formatLockedDuration(t.takenSec))}</td>`,
+              `<td style="padding:9px 8px;border-bottom:1px solid #f3f4f6">${statusBadge(t.statusKind, t.statusLabel)}</td>`,
+              `</tr>`,
+            ].join('');
           })
           .join('');
 
@@ -440,8 +526,8 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
                 <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Task Description</th>
                 <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Start Date</th>
                 <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">End Date</th>
-                <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Status</th>
                 <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Taken Time</th>
+                <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Status</th>
               </tr>
             </thead>
             <tbody>${taskRows}</tbody>
@@ -455,8 +541,8 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
                 <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Ticket ID</th>
                 <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Subject</th>
                 <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Requested By</th>
-                <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Status</th>
                 <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Taken Time</th>
+                <th align="left" style="padding:9px 8px;border-bottom:1px solid #d1e7dd">Status</th>
               </tr>
             </thead>
             <tbody>${ticketRows}</tbody>
@@ -486,32 +572,32 @@ export function buildEveningHtml(input: {
 }) {
   const s = input.summary;
   const body = `
-    <div style="font-size:16px;font-weight:700;color:${BRAND};margin:0 0 10px">Overall Team Summary</div>
     ${summaryCards([
-      { label: 'Total Employees', value: s.totalEmployees, accent: BRAND },
-      { label: 'Total Tasks', value: s.totalTasks, accent: BRAND },
-      { label: 'Completed Tasks', value: s.completedTasks, accent: '#16a34a' },
-      { label: 'In Progress Tasks', value: s.inProgressTasks, accent: '#2563eb' },
-      { label: 'Pending Tasks', value: s.pendingTasks, accent: '#ea580c' },
-      { label: 'Total Tickets', value: s.totalTickets, accent: '#c2410c' },
-      { label: 'Closed Tickets', value: s.closedTickets, accent: '#16a34a' },
-      { label: 'Open Tickets', value: s.openTickets, accent: '#ea580c' },
+      { label: 'Total Employees', value: s.totalEmployees, accent: BRAND, icon: 'E' },
+      { label: 'Total Tasks', value: s.totalTasks, accent: BRAND, icon: 'T' },
+      { label: 'Completed', value: s.completedTasks, accent: '#16a34a', icon: '✓' },
+      { label: 'In Progress', value: s.inProgressTasks, accent: '#2563eb', icon: '↻' },
+      { label: 'Pending', value: s.pendingTasks, accent: '#ea580c', icon: 'P' },
+      { label: 'Total Tickets', value: s.totalTickets, accent: '#c2410c', icon: 'K' },
+      { label: 'Closed', value: s.closedTickets, accent: '#16a34a', icon: '✓' },
+      { label: 'Open', value: s.openTickets, accent: '#ea580c', icon: 'O' },
       {
-        label: 'Total Locked Working Hours',
+        label: 'Total Locked Hours',
         value: formatLockedDuration(s.totalLockedSec),
         accent: BRAND,
+        icon: 'H',
       },
     ])}
 
-    <div style="font-size:16px;font-weight:700;color:${BRAND};margin:22px 0 4px">Individual Employee Report</div>
-    <div style="font-size:12px;color:#6b7280;margin:0 0 12px">Employee-wise Tasks &amp; Tickets · Daily Locked Progress · Asia/Kolkata</div>
+    <div style="font-size:15px;font-weight:700;color:${BRAND};margin:18px 0 4px">Individual Employee Report</div>
+    <div style="font-size:12px;color:#6b7280;margin:0 0 12px">Employee-wise Tasks &amp; Tickets | Daily Progress | Automated Report</div>
     ${
       input.employees.length
         ? input.employees.map((e, i) => employeeSectionHtml(e, i)).join('')
         : `<div style="padding:20px;text-align:center;color:#6b7280;border:1px dashed ${BORDER};border-radius:12px">No eligible employees for this report date.</div>`
     }
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;background:#f8fafc;border:1px solid ${BORDER};border-radius:12px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;background:${BRAND_SOFT};border:1px solid #d1e7dd;border-radius:12px">
       <tr>
         <td style="padding:14px 16px">
           <div style="font-size:13px;font-weight:700;color:${BRAND};margin-bottom:6px">Overall Team Summary</div>
@@ -522,19 +608,18 @@ export function buildEveningHtml(input: {
             <strong>${esc(s.totalTickets)}</strong> Tickets
             (${esc(s.closedTickets)} Closed, ${esc(s.openTickets)} Open)
             &nbsp;·&nbsp;
-            Total Locked Time: <strong style="color:${BRAND}">${esc(formatLockedDuration(s.totalLockedSec))}</strong>
+            Total Time: <strong style="color:${BRAND}">${esc(formatLockedDuration(s.totalLockedSec))}</strong>
           </div>
         </td>
       </tr>
     </table>`;
 
-  return shell({
-    title: 'IT Team – Daily Task & Ticket Report',
+  return eveningShell({
+    title: 'IT Team – Daily Employee Task & Ticket Report',
     subtitle: 'Employee-wise Tasks & Tickets | Daily Progress | Automated Report',
     dateLabel: input.dateLabel,
     generatedAt: input.generatedAt,
     body,
-    footerNote: 'This is an automated daily report from the Gramik PMS / Ticket System.',
   });
 }
 
