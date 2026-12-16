@@ -234,5 +234,6 @@ export const TICKET_CATEGORIES = [
   'Bug / Issue',
   'Feature Request',
   'General Support',
+  'Inventory Ticket',
   'Other',
 ] as const;

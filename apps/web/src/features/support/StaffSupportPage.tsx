@@ -26,6 +26,7 @@ import {
   updateSupportTicket,
 } from './staffSupportApi';
 import { TicketAudioCall } from './TicketAudioCall';
+import { TicketDescription } from './TicketDescription';
 import {
   formatTicketDate,
   priorityClass,
@@ -670,9 +671,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                   </button>
                 </div>
               </div>
-              <p className="tk-drawer-desc" title={active.description}>
-                {active.description}
-              </p>
+              <TicketDescription text={active.description} />
 
               <div className="tk-drawer-controls">
                 {canRunTimer(active) && (

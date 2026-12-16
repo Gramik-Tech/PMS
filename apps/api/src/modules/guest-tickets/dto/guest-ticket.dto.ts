@@ -59,6 +59,45 @@ export class CreateGuestTicketDto {
   priority?: GuestTicketPriority;
 }
 
+/** Lens inventory transfer → ticket.gramik.in. Authenticated by a shared secret, not a guest session. */
+export class CreateInventoryTicketDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(40)
+  lensTicketId!: string;
+
+  @IsInt()
+  storeId!: number;
+
+  @IsInt()
+  variantId!: number;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  storeName!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  productLabel?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  auditDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  transferReason?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  requesterName?: string;
+}
+
 export class AddGuestTicketCommentDto {
   @IsString()
   @MinLength(2)

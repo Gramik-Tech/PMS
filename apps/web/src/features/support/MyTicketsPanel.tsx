@@ -15,6 +15,7 @@ import {
 import { touchGuestSession } from './guestSession';
 import { TechTeamStatusPanel } from './TechTeamStatusPanel';
 import { TicketAudioCall } from './TicketAudioCall';
+import { TicketDescription } from './TicketDescription';
 import {
   formatTicketDate,
   priorityClass,
@@ -445,9 +446,7 @@ export function MyTicketsPanel({ email, guestToken, onCreateNew, onSessionExpire
                 </span>
                 {active.category && <span className="tk-badge">{active.category}</span>}
               </div>
-              <p className="tk-drawer-desc" title={active.description}>
-                {active.description}
-              </p>
+              <TicketDescription text={active.description} />
             </div>
 
             <div className="tk-drawer-chat">

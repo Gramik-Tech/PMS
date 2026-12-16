@@ -6,13 +6,19 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { GuestOtpPurpose, GuestTicketPriority } from '@prisma/client';
-import { createHash, randomInt } from 'crypto';
+import {
+  GuestOtpPurpose,
+  GuestTicketPriority,
+  GuestTicketStatus,
+  NotificationType,
+} from '@prisma/client';
+import { createHash, randomInt, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import {
   AddGuestTicketCommentDto,
   CreateGuestTicketDto,
+  CreateInventoryTicketDto,
   RequestGuestOtpDto,
   TicketCallAction,
   TicketCallSignalDto,
@@ -498,6 +504,163 @@ export class GuestTicketsService {
         isStaff: c.isStaff,
         createdAt: c.createdAt,
       })),
+    };
+  }
+
+  assertIngestSecret(provided?: string) {
+    const expected = String(
+      this.config.get<string>('INVENTORY_TICKET_INGEST_SECRET') || '',
+    ).trim();
+    const got = String(provided || '').trim();
+    if (expected.length < 16) {
+      throw new UnauthorizedException('Inventory ticket ingest is not configured');
+    }
+    const a = Buffer.from(expected);
+    const b = Buffer.from(got);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw new UnauthorizedException('Invalid inventory ticket secret');
+    }
+  }
+
+  private async findInventoryAssignee() {
+    const configured = this.config
+      .get<string>('INVENTORY_TICKET_ASSIGNEE_EMAIL')
+      ?.trim()
+      .toLowerCase();
+    if (configured) {
+      const byEmail = await this.prisma.user.findFirst({
+        where: { email: configured, deletedAt: null, isActive: true },
+        select: { id: true, fullName: true },
+      });
+      if (byEmail) return byEmail;
+    }
+
+    const matches = await this.prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        isActive: true,
+        OR: [
+          { fullName: { contains: 'manoj', mode: 'insensitive' } },
+          { email: { contains: 'manoj', mode: 'insensitive' } },
+        ],
+      },
+      select: {
+        id: true,
+        fullName: true,
+        roles: { select: { role: { select: { key: true } } } },
+      },
+      take: 20,
+    });
+    const named = matches.find((row) => row.fullName.trim().toLowerCase() === 'manoj verma');
+    if (named) return { id: named.id, fullName: named.fullName };
+    const rank = (keys: string[]) => {
+      if (keys.includes('IT_MANAGER')) return 0;
+      if (keys.includes('TEAM_LEADER')) return 1;
+      if (keys.includes('ADMIN')) return 2;
+      if (keys.includes('SUPER_ADMIN')) return 3;
+      return 4;
+    };
+    matches.sort((a, b) => {
+      const delta =
+        rank(a.roles.map((row) => String(row.role.key))) -
+        rank(b.roles.map((row) => String(row.role.key)));
+      if (delta) return delta;
+      return a.fullName.localeCompare(b.fullName);
+    });
+    return matches[0] ? { id: matches[0].id, fullName: matches[0].fullName } : null;
+  }
+
+  /** SKU transferred to Tech on Lens → Inventory Ticket assigned to Manoj. */
+  async createInventoryTicket(dto: CreateInventoryTicketDto) {
+    const lensTicketId = dto.lensTicketId.trim();
+    const marker = `Lens ticket: ${lensTicketId}`;
+    const existing = await this.prisma.guestTicket.findFirst({
+      where: {
+        category: 'Inventory Ticket',
+        description: { contains: marker },
+        status: { notIn: [GuestTicketStatus.RESOLVED, GuestTicketStatus.CLOSED] },
+      },
+      include: {
+        assignedTo: { select: { fullName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (existing) {
+      return {
+        created: false,
+        id: existing.id,
+        ticketNumber: existing.ticketNumber,
+        assignedToName: existing.assignedTo?.fullName ?? null,
+        category: 'Inventory Ticket',
+      };
+    }
+
+    const assignee = await this.findInventoryAssignee();
+    if (!assignee) {
+      throw new BadRequestException(
+        'Manoj was not found on ticket.gramik.in, so the inventory ticket could not be assigned',
+      );
+    }
+
+    const auditUrl =
+      `https://lens.gramik.in/darkstore-v2-inventory-register/sku-audit` +
+      `?store_id=${dto.storeId}&variant_id=${dto.variantId}`;
+    const product = dto.productLabel?.trim();
+    const reason = dto.transferReason?.trim();
+    const lines = [
+      'SKU audit',
+      auditUrl,
+      '',
+      `Store: ${dto.storeName.trim()} (#${dto.storeId})`,
+    ];
+    if (product) lines.push(`SKU: ${product}`);
+    lines.push(`Variant ID: ${dto.variantId}`);
+    if (dto.auditDate?.trim()) lines.push(`Audit date: ${dto.auditDate.trim()}`);
+    lines.push(`Transfer reason: ${reason || '—'}`);
+    lines.push(marker);
+
+    const titleSource = product || `${dto.storeName.trim()} inventory mismatch`;
+    const ticketNumber = await this.nextTicketNumber();
+    const ticket = await this.prisma.guestTicket.create({
+      data: {
+        ticketNumber,
+        email: 'inventory-audit@gramik.in',
+        requesterName: dto.requesterName?.trim() || 'Lens Inventory Audit',
+        title: titleSource.slice(0, 160),
+        description: lines.join('\n'),
+        category: 'Inventory Ticket',
+        priority: GuestTicketPriority.HIGH,
+        status: GuestTicketStatus.OPEN,
+        assignedToId: assignee.id,
+        assignedAt: new Date(),
+      },
+    });
+
+    try {
+      await this.prisma.notification.create({
+        data: {
+          userId: assignee.id,
+          type: NotificationType.SYSTEM,
+          title: `Inventory ticket ${ticket.ticketNumber}`,
+          body: `${titleSource.slice(0, 160)}\n${auditUrl}`,
+          meta: {
+            ticketId: ticket.id,
+            ticketNumber: ticket.ticketNumber,
+            category: 'Inventory Ticket',
+            auditUrl,
+          },
+        },
+      });
+    } catch {
+      // The ticket is already assigned. A missed bell should not fail the transfer.
+    }
+
+    return {
+      created: true,
+      id: ticket.id,
+      ticketNumber: ticket.ticketNumber,
+      assignedToName: assignee.fullName,
+      category: 'Inventory Ticket',
     };
   }
 }
