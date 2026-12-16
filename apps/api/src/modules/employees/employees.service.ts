@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
@@ -12,6 +13,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatIstDate } from '../kpis/kpi-dashboard.util';
+import { MailService } from '../mail/mail.service';
 import { FreeFromTaskService } from '../notifications/free-from-task.service';
 import {
   CreateEmployeeDto,
@@ -33,9 +35,12 @@ function leaveDateToStr(value: Date): string {
 
 @Injectable()
 export class EmployeesService {
+  private readonly logger = new Logger(EmployeesService.name);
+
   constructor(
     private prisma: PrismaService,
     private freeFromTask: FreeFromTaskService,
+    private mail: MailService,
   ) {}
 
   async list(search?: string) {
@@ -157,11 +162,12 @@ export class EmployeesService {
     if (!role) throw new BadRequestException('Role not seeded');
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
+    const email = dto.email.toLowerCase();
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
-          email: dto.email.toLowerCase(),
+          email,
           fullName: dto.fullName,
           passwordHash,
           mustChangePassword: true,
@@ -196,6 +202,20 @@ export class EmployeesService {
         },
       });
     });
+
+    const mailResult = await this.mail.sendAccountCredentialsEmail({
+      to: email,
+      fullName: dto.fullName,
+      password: dto.password,
+      loginUrl: 'https://ticket.gramik.in',
+    });
+    if (!mailResult.delivered) {
+      this.logger.warn(
+        `Account created for ${email} but login email was not delivered: ${mailResult.error || 'unknown'}`,
+      );
+    }
+
+    return created;
   }
 
   async update(id: string, dto: UpdateEmployeeDto) {

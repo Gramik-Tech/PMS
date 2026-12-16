@@ -98,6 +98,66 @@ export class MailService {
     }
   }
 
+  async sendAccountCredentialsEmail(opts: {
+    to: string;
+    fullName?: string;
+    password: string;
+    loginUrl?: string;
+  }) {
+    const loginUrl = (opts.loginUrl || 'https://ticket.gramik.in').replace(/\/$/, '');
+    const email = opts.to.trim().toLowerCase();
+    const greeting = opts.fullName?.trim() ? `Hi ${opts.fullName.trim()},` : 'Hi,';
+    const subject = 'Your login details — Project Management & Task Tracking System';
+    const text = [
+      greeting,
+      '',
+      'Your account for the Project Management & Task Tracking System has been successfully created.',
+      '',
+      'Please find your login credentials below:',
+      '',
+      'Login URL:',
+      loginUrl,
+      '',
+      'Email:',
+      email,
+      '',
+      'Password:',
+      opts.password,
+      '',
+      'Please log in using the above credentials and change your password after the first login.',
+      '',
+      'For any login-related assistance, please contact the IT Team.',
+    ].join('\n');
+
+    const esc = (v: string) =>
+      v
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const html = `
+      <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f2937;line-height:1.5">
+        <h2 style="margin:0 0 16px;color:#134a39;font-size:20px">Project Management &amp; Task Tracking System</h2>
+        <p style="margin:0 0 12px">${esc(greeting)}</p>
+        <p style="margin:0 0 16px">Your account for the Project Management &amp; Task Tracking System has been successfully created.</p>
+        <p style="margin:0 0 12px">Please find your login credentials below:</p>
+        <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid #e5e7eb;border-radius:10px;background:#f8faf9;margin:0 0 16px">
+          <tr><td style="padding:14px 16px 4px;font-size:13px;color:#6b7280">Login URL</td></tr>
+          <tr><td style="padding:0 16px 12px"><a href="${esc(loginUrl)}" style="color:#2f6f57;font-weight:600">${esc(loginUrl)}</a></td></tr>
+          <tr><td style="padding:0 16px 4px;font-size:13px;color:#6b7280">Email</td></tr>
+          <tr><td style="padding:0 16px 12px;font-weight:600">${esc(email)}</td></tr>
+          <tr><td style="padding:0 16px 4px;font-size:13px;color:#6b7280">Password</td></tr>
+          <tr><td style="padding:0 16px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;letter-spacing:.02em">${esc(opts.password)}</td></tr>
+        </table>
+        <p style="margin:0 0 12px">Please log in using the above credentials and change your password after the first login.</p>
+        <p style="margin:0;color:#6b7280;font-size:14px">For any login-related assistance, please contact the IT Team.</p>
+      </div>
+    `;
+
+    return this.sendHtmlEmail({ to: email, subject, html, text });
+  }
+
   async sendOtpEmail(to: string, otp: string, purposeLabel: string) {
     const subject = `Gramik PMS — ${purposeLabel} OTP`;
     const text = [
