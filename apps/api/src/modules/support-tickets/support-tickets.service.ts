@@ -218,7 +218,12 @@ export class SupportTicketsService {
     if (query.mine === '1' || query.mine === 'true') {
       where.assignedToId = user.userId;
     }
-    if (query.status) where.status = query.status as GuestTicketStatus;
+    // Default list hides CLOSED until the Closed status filter is applied.
+    if (query.status) {
+      where.status = query.status as GuestTicketStatus;
+    } else {
+      where.status = { not: GuestTicketStatus.CLOSED };
+    }
     if (query.priority) where.priority = query.priority as any;
     if (query.category) where.category = query.category;
     if (query.q?.trim()) {

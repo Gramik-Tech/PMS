@@ -183,10 +183,16 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
     return () => window.clearInterval(id);
   }, [hasRunning]);
 
+  // Default list hides CLOSED until the Closed filter is selected.
+  const visibleTickets = useMemo(() => {
+    if (status) return tickets;
+    return tickets.filter((t) => t.status !== 'CLOSED');
+  }, [tickets, status]);
+
   const scopedStats = useMemo(() => {
     if (!stats) return null;
     if (mode === 'assigned') {
-      const mine = tickets;
+      const mine = visibleTickets;
       return {
         total: mine.length,
         open: mine.filter((t) => t.status === 'OPEN').length,
@@ -196,7 +202,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
       };
     }
     return stats;
-  }, [stats, mode, tickets]);
+  }, [stats, mode, visibleTickets]);
 
   async function openTicket(id: string) {
     try {
@@ -475,7 +481,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
               }}
             />
             <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">All statuses</option>
+              <option value="">All except closed</option>
               <option value="OPEN">Open</option>
               <option value="IN_PROGRESS">In Progress</option>
               <option value="WAITING_ON_GUEST">Waiting</option>
@@ -503,7 +509,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
           </div>
         </div>
 
-        {busy && tickets.length === 0 ? (
+        {busy && visibleTickets.length === 0 ? (
           <PageLoading label="Loading tickets…" />
         ) : (
         <div className="tk-table-wrap">
@@ -523,7 +529,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
               </tr>
             </thead>
             <tbody>
-              {tickets.length === 0 ? (
+              {visibleTickets.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="tk-empty p-0 border-0">
                     <EmptyState
@@ -534,7 +540,7 @@ export function StaffSupportPage({ mode }: { mode: Mode }) {
                   </td>
                 </tr>
               ) : (
-                tickets.map((t) => {
+                visibleTickets.map((t) => {
                   const running = Boolean(t.activeTimer?.isActive);
                   const elapsed = liveElapsedSec(t, now);
                   const unread = t.unreadCount || 0;
