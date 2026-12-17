@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader, SectionCard, PageLoading } from '../../components/ui';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 
 type ReportSettings = {
@@ -19,6 +20,9 @@ type ReportSettings = {
   sendConsolidated: boolean;
   lastMorningSentDate: string | null;
   lastEveningSentDate: string | null;
+  scope?: 'global' | 'department';
+  departmentId?: string | null;
+  departmentName?: string | null;
 };
 
 type DeliveryLog = {
@@ -55,6 +59,10 @@ function textToEmails(raw: string) {
 
 export function AutomatedReportsPage() {
   const { push } = useToast();
+  const { user } = useAuth();
+  const isDeptAdmin =
+    Boolean(user?.roles?.includes('ADMIN')) &&
+    !user?.roles?.includes('SUPER_ADMIN');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -186,11 +194,21 @@ export function AutomatedReportsPage() {
 
   if (loading || !settings) return <PageLoading label="Loading automated reports…" />;
 
+  const scopeLabel =
+    settings.scope === 'department'
+      ? settings.departmentName
+        ? `${settings.departmentName} department`
+        : 'your department'
+      : 'all departments';
+  const pageDescription = isDeptAdmin
+    ? `Daily morning / evening Task & Ticket report for ${scopeLabel} (Asia/Kolkata). Set recipients below, then preview or send.`
+    : 'Daily morning planning and evening employee-wise Task & Ticket report with locked hours only (Asia/Kolkata). Global Super Admin settings.';
+
   return (
     <div className="page-stack">
       <PageHeader
         title="Automated Reports"
-        description="Daily morning planning and evening employee-wise Task & Ticket report with locked hours only (Asia/Kolkata). Gramik only."
+        description={pageDescription}
         actions={
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save settings'}
@@ -275,6 +293,12 @@ export function AutomatedReportsPage() {
 
         <SectionCard title="Recipients & delivery">
           <div className="space-y-4">
+            {settings.scope === 'department' ? (
+              <p className="text-sm text-[var(--text-muted)]">
+                Report includes only <strong>{scopeLabel}</strong> employees. Add who should
+                receive this department&apos;s daily email (comma-separated).
+              </p>
+            ) : null}
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">To emails</span>
               <textarea

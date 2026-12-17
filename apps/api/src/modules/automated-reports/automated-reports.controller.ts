@@ -17,8 +17,7 @@ export class AutomatedReportsController {
   @Get('settings')
   @RequirePermissions(PermissionKey.SETTINGS_READ)
   settings(@CurrentUser() user: AuthUser) {
-    this.reports.assertSuperAdmin(user);
-    return this.reports.getSettings();
+    return this.reports.getSettingsForUser(user);
   }
 
   @Put('settings')

@@ -193,7 +193,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const links = useMemo(() => {
     const filtered = adminLinks.filter((l) => {
-      if (l.to === '/automated-reports' && !isSuperAdmin) return false;
+      // Automated Reports: Super Admin (global) or department Admin (own dept).
+      if (l.to === '/automated-reports') {
+        const isDeptAdmin =
+          Boolean(user?.roles?.includes('ADMIN')) && !isSuperAdmin;
+        if (!isSuperAdmin && !isDeptAdmin) return false;
+      }
       if (isProjectManager) {
         if (!projectManagerPaths.has(l.to)) return false;
         if (l.to === '/support-desk') return hasPermission('tickets.read');
@@ -216,7 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : filtered;
 
     return withActivity;
-  }, [hasPermission, isEmployeeOnly, isProjectManager, isSuperAdmin]);
+  }, [hasPermission, isEmployeeOnly, isProjectManager, isSuperAdmin, user?.roles]);
 
   const grouped = useMemo(() => {
     return GROUP_ORDER.map((group) => ({
