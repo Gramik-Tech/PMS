@@ -49,7 +49,7 @@ export function NotificationBell() {
       for (const n of list) {
         if (seenIds.current.has(n.id)) continue;
         seenIds.current.add(n.id);
-        if (n.type === 'FREE_FROM_TASK' || !n.isRead) {
+        if (!n.isRead) {
           push(n.title);
           if (getBrowserNotifyPermission() === 'granted') {
             showBrowserNotification(n.title, n.body);

@@ -1,37 +1,14 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { EmployeeStatus, NotificationType, SystemRole } from '@prisma/client';
+import { EmployeeStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { formatIstDate, IST } from '../kpis/kpi-dashboard.util';
+import { formatIstDate } from '../kpis/kpi-dashboard.util';
 
-const THIRTY_MIN_MS = 30 * 60 * 1000;
-/** Poll less often — notify cadence is 30 min; every-minute ticks waste billable CPU. */
+/** Poll for free-watch hygiene (leave / active timer). No bell notifications. */
 const TICK_MS = 5 * 60 * 1000;
-
-/** Free-from-task alerts only during this IST window (inclusive). */
-const NOTIFY_WINDOW_START_MIN = 9 * 60 + 30; // 09:30
-const NOTIFY_WINDOW_END_MIN = 18 * 60; // 18:00
 
 function toLeaveDate(dateStr: string): Date {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d));
-}
-
-/** Minutes since midnight in Asia/Kolkata. */
-function istMinutesNow(now = new Date()): number {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: IST,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(now);
-  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
-  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
-  return hour * 60 + minute;
-}
-
-export function isWithinFreeNotifyWindow(now = new Date()): boolean {
-  const mins = istMinutesNow(now);
-  return mins >= NOTIFY_WINDOW_START_MIN && mins <= NOTIFY_WINDOW_END_MIN;
 }
 
 @Injectable()
@@ -227,12 +204,7 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      // Outside work notify hours — do not send (keep watches for later).
-      if (!isWithinFreeNotifyWindow()) {
-        return;
-      }
-
-      const now = Date.now();
+      // Keep free-watch rows in sync only — do not create FREE_FROM_TASK bell alerts.
       const watches = await this.prisma.employeeFreeFromTaskWatch.findMany({
         include: {
           employee: {
@@ -260,18 +232,17 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
 
-        // Day leave / status ON_LEAVE — no free-from-task notifications.
         if (await this.isOnLeaveToday(watch.employeeId, emp.status)) {
           await this.clearFree(watch.employeeId);
           continue;
         }
 
-        // On break — suppress (do not clear; resume when they leave break).
+        // On break — keep watch; resume free clock when they leave break.
         if (watch.onBreak) {
           continue;
         }
 
-        // Already locked while working — keep frozen free time; no free alerts.
+        // Already locked while working — keep frozen free time.
         if (watch.lockedFreeSec != null) {
           continue;
         }
@@ -290,65 +261,14 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
         if (activeTask || activeTicket) {
           // Freeze free duration instead of deleting so header can still show it.
           await this.lockFree(watch.employeeId);
-          continue;
         }
-
-        const sinceMs = watch.freeSince.getTime();
-        const lastMs = watch.lastNotifiedAt?.getTime() ?? null;
-        const due =
-          lastMs == null
-            ? now - sinceMs >= THIRTY_MIN_MS
-            : now - lastMs >= THIRTY_MIN_MS;
-        if (!due) continue;
-
-        await this.notifyFree(emp.userId, emp.user.fullName, watch.employeeId);
-        await this.prisma.employeeFreeFromTaskWatch.update({
-          where: { employeeId: watch.employeeId },
-          data: { lastNotifiedAt: new Date() },
-        });
       }
     } catch (err) {
       this.logger.error(
-        `Free-from-task notify failed: ${err instanceof Error ? err.message : String(err)}`,
+        `Free-from-task watch sync failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     } finally {
       this.running = false;
     }
-  }
-
-  private async notifyFree(employeeUserId: string, fullName: string, employeeId: string) {
-    const title = `${fullName} free from task`;
-    const managers = await this.prisma.user.findMany({
-      where: {
-        isActive: true,
-        deletedAt: null,
-        roles: {
-          some: {
-            role: {
-              key: {
-                in: [
-                  SystemRole.ADMIN,
-                  SystemRole.SUPER_ADMIN,
-                  SystemRole.PROJECT_MANAGER,
-                ],
-              },
-            },
-          },
-        },
-      },
-      select: { id: true },
-    });
-
-    const userIds = new Set<string>([employeeUserId, ...managers.map((u) => u.id)]);
-    const rows = [...userIds].map((userId) => ({
-      userId,
-      type: NotificationType.FREE_FROM_TASK,
-      title,
-      body: `${fullName} has no active timer and is free from task.`,
-      meta: { employeeId, employeeUserId, fullName },
-    }));
-
-    if (rows.length === 0) return;
-    await this.prisma.notification.createMany({ data: rows });
   }
 }

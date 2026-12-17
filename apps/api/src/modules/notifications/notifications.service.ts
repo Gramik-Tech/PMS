@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { NotificationType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+
+/** Free-from-task alerts are disabled — hide any leftover rows from the bell. */
+const HIDDEN_TYPES: NotificationType[] = [NotificationType.FREE_FROM_TASK];
 
 @Injectable()
 export class NotificationsService {
@@ -7,7 +11,7 @@ export class NotificationsService {
 
   list(userId: string) {
     return this.prisma.notification.findMany({
-      where: { userId },
+      where: { userId, type: { notIn: HIDDEN_TYPES } },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
@@ -15,7 +19,7 @@ export class NotificationsService {
 
   unreadCount(userId: string) {
     return this.prisma.notification.count({
-      where: { userId, isRead: false },
+      where: { userId, isRead: false, type: { notIn: HIDDEN_TYPES } },
     });
   }
 
