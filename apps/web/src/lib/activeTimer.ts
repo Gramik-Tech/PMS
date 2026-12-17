@@ -16,4 +16,6 @@ export type ActiveTimerResponse = {
     startedAt: string;
     sessionId: string;
   } | null;
+  /** ISO time employee became free (no active timer / not on break). */
+  freeSince?: string | null;
 };

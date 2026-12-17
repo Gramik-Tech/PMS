@@ -19,7 +19,21 @@ type BreakSnapshot = {
   brokeAt: string;
 };
 
-type Mode = 'idle' | 'working' | 'break';
+type Mode = 'idle' | 'working' | 'break' | 'free';
+
+/** Free-from-task header clock is paused during work hours (09:30–18:00 IST). */
+function isWithinWorkHours(now = new Date()): boolean {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+  const mins = hour * 60 + minute;
+  return mins >= 9 * 60 + 30 && mins <= 18 * 60;
+}
 
 function readBreak(): BreakSnapshot | null {
   try {
@@ -103,21 +117,36 @@ export function HeaderWorkControl() {
     };
   }, [menuOpen]);
 
-  const mode: Mode = active?.active && active.item ? 'working' : breakSnap ? 'break' : 'idle';
+  const freeSince = active?.freeSince ?? null;
+  const freeTimerPaused = Boolean(freeSince) && isWithinWorkHours(new Date(nowMs));
+  const mode: Mode =
+    active?.active && active.item
+      ? 'working'
+      : breakSnap
+        ? 'break'
+        : freeSince
+          ? 'free'
+          : 'idle';
 
   const code =
     mode === 'working'
       ? active?.item?.code || '—'
       : mode === 'break'
         ? breakSnap?.code || '—'
-        : '—';
+        : mode === 'free'
+          ? 'FREE'
+          : '—';
 
   const title =
     mode === 'working'
       ? active?.item?.title || ''
       : mode === 'break'
         ? breakSnap?.title || ''
-        : '';
+        : mode === 'free'
+          ? freeTimerPaused
+            ? 'Free from task — timer paused 09:30–18:00'
+            : 'Free from task'
+          : '';
 
   const elapsedSec = useMemo(() => {
     if (mode === 'working' && active?.item?.startedAt) {
@@ -126,12 +155,24 @@ export function HeaderWorkControl() {
     if (mode === 'break' && breakSnap?.brokeAt) {
       return (nowMs - new Date(breakSnap.brokeAt).getTime()) / 1000;
     }
+    // Free-from-task clock does not run during 09:30–18:00 IST.
+    if (mode === 'free' && freeSince && !freeTimerPaused) {
+      return (nowMs - new Date(freeSince).getTime()) / 1000;
+    }
     return 0;
-  }, [mode, active, breakSnap, nowMs]);
+  }, [mode, active, breakSnap, freeSince, freeTimerPaused, nowMs]);
 
-  const statusLabel = mode === 'working' ? 'Working' : mode === 'break' ? 'Break' : 'Idle';
+  const statusLabel =
+    mode === 'working'
+      ? 'Working'
+      : mode === 'break'
+        ? 'Break'
+        : mode === 'free'
+          ? 'Free'
+          : 'Idle';
   const primaryLabel =
     mode === 'working' ? 'Break' : mode === 'break' ? 'Start' : 'Start';
+  const showTimer = mode === 'working' || mode === 'break' || (mode === 'free' && !freeTimerPaused);
 
   async function stopTimer(reason?: 'BREAK') {
     if (!active?.item || !active.kind) return;
@@ -293,7 +334,7 @@ export function HeaderWorkControl() {
           ·
         </span>
         <span className="header-work-status">{statusLabel}</span>
-        {mode !== 'idle' ? (
+        {showTimer ? (
           <>
             <span className="header-work-sep" aria-hidden>
               ·

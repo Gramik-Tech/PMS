@@ -3,12 +3,13 @@ import { EmployeeStatus, NotificationType, SystemRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatIstDate, IST } from '../kpis/kpi-dashboard.util';
 
-const FIVE_MIN_MS = 5 * 60 * 1000;
-const TICK_MS = 60_000;
+const THIRTY_MIN_MS = 30 * 60 * 1000;
+/** Poll less often — notify cadence is 30 min; every-minute ticks waste billable CPU. */
+const TICK_MS = 5 * 60 * 1000;
 
 /** Free-from-task alerts only during this IST window (inclusive). */
 const NOTIFY_WINDOW_START_MIN = 9 * 60 + 30; // 09:30
-const NOTIFY_WINDOW_END_MIN = 18 * 60 + 30; // 18:30
+const NOTIFY_WINDOW_END_MIN = 18 * 60; // 18:00
 
 function toLeaveDate(dateStr: string): Date {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -45,7 +46,7 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     this.timer = setInterval(() => {
       void this.processDue();
     }, TICK_MS);
-    // First pass shortly after boot so deploys don't wait a full minute.
+    // First pass shortly after boot so deploys don't wait a full poll interval.
     setTimeout(() => void this.processDue(), 8_000);
   }
 
@@ -85,6 +86,21 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.employeeFreeFromTaskWatch.deleteMany({
       where: { employeeId },
     });
+  }
+
+  /** Header free-from-task elapsed clock (suppressed while on break). */
+  async freeStatus(employeeId: string) {
+    const watch = await this.prisma.employeeFreeFromTaskWatch.findUnique({
+      where: { employeeId },
+      select: { freeSince: true, onBreak: true },
+    });
+    if (!watch || watch.onBreak) {
+      return { free: false as const, freeSince: null };
+    }
+    return {
+      free: true as const,
+      freeSince: watch.freeSince.toISOString(),
+    };
   }
 
   private async isOnLeaveToday(employeeId: string, employeeStatus?: EmployeeStatus | string) {
@@ -167,8 +183,8 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
         const lastMs = watch.lastNotifiedAt?.getTime() ?? null;
         const due =
           lastMs == null
-            ? now - sinceMs >= FIVE_MIN_MS
-            : now - lastMs >= FIVE_MIN_MS;
+            ? now - sinceMs >= THIRTY_MIN_MS
+            : now - lastMs >= THIRTY_MIN_MS;
         if (!due) continue;
 
         await this.notifyFree(emp.userId, emp.user.fullName, watch.employeeId);

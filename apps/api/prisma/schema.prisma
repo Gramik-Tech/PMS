@@ -315,7 +315,7 @@ model EmployeeChatReadCursor {
   @@index([readerId])
 }
 
-/// Tracks employees who stopped their timer so we can notify every 5 minutes while free.
+/// Tracks employees who stopped their timer so we can notify every 30 minutes while free.
 model EmployeeFreeFromTaskWatch {
   employeeId     String   @id
   freeSince      DateTime

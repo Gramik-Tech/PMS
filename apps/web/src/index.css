@@ -712,6 +712,12 @@ textarea {
   color: var(--text-muted);
 }
 
+.header-work-meta--free {
+  border-color: color-mix(in srgb, #2563eb 40%, var(--border));
+  background: color-mix(in srgb, #2563eb 8%, var(--bg-elevated));
+  color: #1d4ed8;
+}
+
 .header-work-code {
   font-weight: 700;
   letter-spacing: 0.02em;

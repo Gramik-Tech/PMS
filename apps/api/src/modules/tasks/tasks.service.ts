@@ -612,10 +612,15 @@ export class TasksService {
   /** Current user's active work timer (task or support ticket), if any. */
   async activeTimer(user: AuthUser) {
     if (!user.employeeId) {
-      return { active: false as const, kind: null, item: null };
+      return {
+        active: false as const,
+        kind: null,
+        item: null,
+        freeSince: null,
+      };
     }
 
-    const [taskSession, ticketSession] = await Promise.all([
+    const [taskSession, ticketSession, freeStatus] = await Promise.all([
       this.prisma.itTaskWorkSession.findFirst({
         where: { employeeId: user.employeeId, isActive: true },
         include: {
@@ -642,6 +647,7 @@ export class TasksService {
           },
         },
       }),
+      this.freeFromTask.freeStatus(user.employeeId),
     ]);
 
     if (taskSession?.task) {
@@ -656,6 +662,7 @@ export class TasksService {
           startedAt: taskSession.startedAt.toISOString(),
           sessionId: taskSession.id,
         },
+        freeSince: null,
       };
     }
 
@@ -671,10 +678,16 @@ export class TasksService {
           startedAt: ticketSession.startedAt.toISOString(),
           sessionId: ticketSession.id,
         },
+        freeSince: null,
       };
     }
 
-    return { active: false as const, kind: null, item: null };
+    return {
+      active: false as const,
+      kind: null,
+      item: null,
+      freeSince: freeStatus.freeSince,
+    };
   }
 
   async create(dto: CreateTaskDto, user: AuthUser) {
