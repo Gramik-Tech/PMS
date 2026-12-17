@@ -399,6 +399,8 @@ export class AutomatedReportsService {
           closedTickets: 0,
           openTickets: 0,
           totalLockedSec: 0,
+          totalWorkingSec: 0,
+          totalFreeFromTaskSec: 0,
         },
         employees: [],
       });
