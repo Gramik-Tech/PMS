@@ -126,7 +126,8 @@ function matchesSchedule(task: Task, schedule: ScheduleFilter, today: string): b
 }
 
 function matchesStatusFilter(task: Task, status: StatusFilter): boolean {
-  if (status === 'all') return true;
+  // Default "all" hides completed until the Completed filter is applied.
+  if (status === 'all') return task.status !== 'COMPLETED';
   if (status === 'pending') return PENDING_STATUSES.includes(task.status);
   if (status === 'in_progress') return task.status === 'IN_PROGRESS';
   return task.status === 'COMPLETED';
@@ -321,7 +322,11 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
     const today = todayIst();
     const inSchedule = items.filter((t) => matchesSchedule(t, scheduleFilter, today));
     return [
-      { value: 'all', label: 'All Status', count: inSchedule.length },
+      {
+        value: 'all',
+        label: 'All except completed',
+        count: inSchedule.filter((t) => matchesStatusFilter(t, 'all')).length,
+      },
       {
         value: 'pending',
         label: 'Pending',
