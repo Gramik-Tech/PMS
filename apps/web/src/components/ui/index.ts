@@ -10,3 +10,4 @@ export {
 export { SegmentedControl } from './SegmentedControl';
 export type { SegmentOption } from './SegmentedControl';
 export { SectionCard } from './SectionCard';
+export { EmailChipsInput } from './EmailChipsInput';

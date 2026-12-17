@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PageHeader, SectionCard, PageLoading } from '../../components/ui';
+import { EmailChipsInput, PageHeader, SectionCard, PageLoading } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
@@ -46,17 +46,6 @@ const WEEKDAYS = [
   { id: 7, label: 'Sun' },
 ];
 
-function emailsToText(list: string[]) {
-  return (list || []).join(', ');
-}
-
-function textToEmails(raw: string) {
-  return raw
-    .split(/[,;\n]+/)
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-}
-
 export function AutomatedReportsPage() {
   const { push } = useToast();
   const { user } = useAuth();
@@ -79,9 +68,9 @@ export function AutomatedReportsPage() {
   );
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [previewSubject, setPreviewSubject] = useState<string | null>(null);
-  const [toText, setToText] = useState('');
-  const [ccText, setCcText] = useState('');
-  const [bccText, setBccText] = useState('');
+  const [toEmails, setToEmails] = useState<string[]>([]);
+  const [ccEmails, setCcEmails] = useState<string[]>([]);
+  const [bccEmails, setBccEmails] = useState<string[]>([]);
 
   async function load() {
     setLoading(true);
@@ -91,9 +80,9 @@ export function AutomatedReportsPage() {
         api<DeliveryLog[]>('/automated-reports/history?take=40'),
       ]);
       setSettings(s);
-      setToText(emailsToText(s.toEmails));
-      setCcText(emailsToText(s.ccEmails));
-      setBccText(emailsToText(s.bccEmails));
+      setToEmails(s.toEmails || []);
+      setCcEmails(s.ccEmails || []);
+      setBccEmails(s.bccEmails || []);
       setHistory(h);
     } catch (e) {
       push(e instanceof Error ? e.message : 'Failed to load settings');
@@ -127,9 +116,9 @@ export function AutomatedReportsPage() {
           eveningEnabled: settings.eveningEnabled,
           morningTime: settings.morningTime,
           eveningTime: settings.eveningTime,
-          toEmails: textToEmails(toText),
-          ccEmails: textToEmails(ccText),
-          bccEmails: textToEmails(bccText),
+          toEmails,
+          ccEmails,
+          bccEmails,
           locationFilter: settings.locationFilter || null,
           employeeIds: settings.employeeIds,
           workingDays: settings.workingDays,
@@ -138,9 +127,9 @@ export function AutomatedReportsPage() {
         }),
       });
       setSettings(next);
-      setToText(emailsToText(next.toEmails));
-      setCcText(emailsToText(next.ccEmails));
-      setBccText(emailsToText(next.bccEmails));
+      setToEmails(next.toEmails || []);
+      setCcEmails(next.ccEmails || []);
+      setBccEmails(next.bccEmails || []);
       push('Automated report settings saved');
     } catch (e) {
       push(e instanceof Error ? e.message : 'Save failed');
@@ -296,36 +285,24 @@ export function AutomatedReportsPage() {
             {settings.scope === 'department' ? (
               <p className="text-sm text-[var(--text-muted)]">
                 Report includes only <strong>{scopeLabel}</strong> employees. Add who should
-                receive this department&apos;s daily email (comma-separated).
+                receive this department&apos;s daily email.
               </p>
             ) : null}
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">To emails</span>
-              <textarea
-                className="input"
-                rows={2}
-                value={toText}
-                onChange={(e) => setToText(e.target.value)}
-                placeholder="ops@gramik.in, lead@gramik.in"
+              <EmailChipsInput
+                value={toEmails}
+                onChange={setToEmails}
+                placeholder="Add email and press Enter"
               />
             </label>
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">CC</span>
-              <textarea
-                className="input"
-                rows={2}
-                value={ccText}
-                onChange={(e) => setCcText(e.target.value)}
-              />
+              <EmailChipsInput value={ccEmails} onChange={setCcEmails} />
             </label>
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">BCC</span>
-              <textarea
-                className="input"
-                rows={2}
-                value={bccText}
-                onChange={(e) => setBccText(e.target.value)}
-              />
+              <EmailChipsInput value={bccEmails} onChange={setBccEmails} />
             </label>
             <label className="flex items-center gap-2 text-sm">
               <input
