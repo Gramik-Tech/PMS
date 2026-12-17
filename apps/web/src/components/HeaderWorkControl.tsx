@@ -21,6 +21,20 @@ type BreakSnapshot = {
 
 type Mode = 'idle' | 'working' | 'break' | 'free';
 
+/** Free-from-task header clock does not run during 09:30–18:00 IST. */
+function isWithinFreeTimerPauseWindow(now = new Date()): boolean {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+  const mins = hour * 60 + minute;
+  return mins >= 9 * 60 + 30 && mins <= 18 * 60;
+}
+
 function readBreak(): BreakSnapshot | null {
   try {
     const raw = sessionStorage.getItem(BREAK_KEY);
@@ -104,6 +118,7 @@ export function HeaderWorkControl() {
   }, [menuOpen]);
 
   const freeSince = active?.freeSince ?? null;
+  const freeTimerPaused = Boolean(freeSince) && isWithinFreeTimerPauseWindow(new Date(nowMs));
   const mode: Mode =
     active?.active && active.item
       ? 'working'
@@ -113,7 +128,7 @@ export function HeaderWorkControl() {
           ? 'free'
           : 'idle';
 
-  // Working: CODE · WORKING · 00:00:00 — Free: FREE · 00:00:00 (no duplicate label).
+  // Working: CODE · WORKING · 00:00:00 — Free (outside 09:30–18:00): FREE · 00:00:00
   const code =
     mode === 'working'
       ? active?.item?.code || '—'
@@ -129,7 +144,9 @@ export function HeaderWorkControl() {
       : mode === 'break'
         ? breakSnap?.title || ''
         : mode === 'free'
-          ? 'Free from task'
+          ? freeTimerPaused
+            ? 'Free from task (timer paused 09:30–18:00)'
+            : 'Free from task'
           : '';
 
   const elapsedSec = useMemo(() => {
@@ -139,17 +156,27 @@ export function HeaderWorkControl() {
     if (mode === 'break' && breakSnap?.brokeAt) {
       return (nowMs - new Date(breakSnap.brokeAt).getTime()) / 1000;
     }
-    if (mode === 'free' && freeSince) {
+    // Free clock only ticks outside 09:30–18:00 IST; task start clears freeSince.
+    if (mode === 'free' && freeSince && !freeTimerPaused) {
       return (nowMs - new Date(freeSince).getTime()) / 1000;
     }
     return 0;
-  }, [mode, active, breakSnap, freeSince, nowMs]);
+  }, [mode, active, breakSnap, freeSince, freeTimerPaused, nowMs]);
 
   const statusLabel =
-    mode === 'working' ? 'Working' : mode === 'break' ? 'Break' : mode === 'free' ? null : 'Idle';
+    mode === 'working'
+      ? 'Working'
+      : mode === 'break'
+        ? 'Break'
+        : mode === 'free'
+          ? freeTimerPaused
+            ? 'Free'
+            : null
+          : 'Idle';
   const primaryLabel =
     mode === 'working' ? 'Break' : mode === 'break' ? 'Start' : 'Start';
-  const showTimer = mode === 'working' || mode === 'break' || mode === 'free';
+  const showTimer =
+    mode === 'working' || mode === 'break' || (mode === 'free' && !freeTimerPaused);
 
   async function stopTimer(reason?: 'BREAK') {
     if (!active?.item || !active.kind) return;
