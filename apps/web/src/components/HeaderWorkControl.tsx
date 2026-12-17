@@ -21,20 +21,6 @@ type BreakSnapshot = {
 
 type Mode = 'idle' | 'working' | 'break' | 'free';
 
-/** Free-from-task header clock does not run during 09:30–18:00 IST. */
-function isWithinFreeTimerPauseWindow(now = new Date()): boolean {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(now);
-  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
-  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
-  const mins = hour * 60 + minute;
-  return mins >= 9 * 60 + 30 && mins <= 18 * 60;
-}
-
 function readBreak(): BreakSnapshot | null {
   try {
     const raw = sessionStorage.getItem(BREAK_KEY);
@@ -118,7 +104,6 @@ export function HeaderWorkControl() {
   }, [menuOpen]);
 
   const freeSince = active?.freeSince ?? null;
-  const freeTimerPaused = Boolean(freeSince) && isWithinFreeTimerPauseWindow(new Date(nowMs));
   const mode: Mode =
     active?.active && active.item
       ? 'working'
@@ -128,7 +113,7 @@ export function HeaderWorkControl() {
           ? 'free'
           : 'idle';
 
-  // Working: CODE · WORKING · 00:00:00 — Free (outside 09:30–18:00): FREE · 00:00:00
+  // Working: CODE · WORKING · 00:00:00 — Free (no task timer): FREE · 00:00:00 (red)
   const code =
     mode === 'working'
       ? active?.item?.code || '—'
@@ -144,9 +129,7 @@ export function HeaderWorkControl() {
       : mode === 'break'
         ? breakSnap?.title || ''
         : mode === 'free'
-          ? freeTimerPaused
-            ? 'Free from task (timer paused 09:30–18:00)'
-            : 'Free from task'
+          ? 'Free from task'
           : '';
 
   const elapsedSec = useMemo(() => {
@@ -156,27 +139,18 @@ export function HeaderWorkControl() {
     if (mode === 'break' && breakSnap?.brokeAt) {
       return (nowMs - new Date(breakSnap.brokeAt).getTime()) / 1000;
     }
-    // Free clock only ticks outside 09:30–18:00 IST; task start clears freeSince.
-    if (mode === 'free' && freeSince && !freeTimerPaused) {
+    // Free clock ticks while no task/ticket timer is active; task start clears freeSince.
+    if (mode === 'free' && freeSince) {
       return (nowMs - new Date(freeSince).getTime()) / 1000;
     }
     return 0;
-  }, [mode, active, breakSnap, freeSince, freeTimerPaused, nowMs]);
+  }, [mode, active, breakSnap, freeSince, nowMs]);
 
   const statusLabel =
-    mode === 'working'
-      ? 'Working'
-      : mode === 'break'
-        ? 'Break'
-        : mode === 'free'
-          ? freeTimerPaused
-            ? 'Free'
-            : null
-          : 'Idle';
+    mode === 'working' ? 'Working' : mode === 'break' ? 'Break' : mode === 'free' ? null : 'Idle';
   const primaryLabel =
     mode === 'working' ? 'Break' : mode === 'break' ? 'Start' : 'Start';
-  const showTimer =
-    mode === 'working' || mode === 'break' || (mode === 'free' && !freeTimerPaused);
+  const showTimer = mode === 'working' || mode === 'break' || mode === 'free';
 
   async function stopTimer(reason?: 'BREAK') {
     if (!active?.item || !active.kind) return;
@@ -256,6 +230,7 @@ export function HeaderWorkControl() {
         writeBreak(null);
         setBreakSnap(null);
         notifyTimerChanged();
+        await refresh();
         push('Break ended');
         setMenuOpen(false);
       } catch (err) {
@@ -270,8 +245,8 @@ export function HeaderWorkControl() {
       await stopTimer();
       writeBreak(null);
       setBreakSnap(null);
-      setActive({ active: false, kind: null, item: null });
       notifyTimerChanged();
+      await refresh();
       push('Timer stopped');
       setMenuOpen(false);
     } catch (err) {
@@ -308,8 +283,8 @@ export function HeaderWorkControl() {
       }
       writeBreak(null);
       setBreakSnap(null);
-      setActive({ active: false, kind: null, item: null });
       notifyTimerChanged();
+      await refresh();
       push('Closed — marked done');
       setMenuOpen(false);
     } catch (err) {

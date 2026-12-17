@@ -713,9 +713,9 @@ textarea {
 }
 
 .header-work-meta--free {
-  border-color: color-mix(in srgb, #2563eb 40%, var(--border));
-  background: color-mix(in srgb, #2563eb 8%, var(--bg-elevated));
-  color: #1d4ed8;
+  border-color: color-mix(in srgb, #dc2626 45%, var(--border));
+  background: color-mix(in srgb, #dc2626 10%, var(--bg-elevated));
+  color: #b91c1c;
 }
 
 .header-work-code {
