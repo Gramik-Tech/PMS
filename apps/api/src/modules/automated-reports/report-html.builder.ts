@@ -407,6 +407,10 @@ export type EveningEmployeeSection = {
   taskLockedSec: number;
   ticketLockedSec: number;
   totalLockedSec: number;
+  /** Same as total locked timer time for the day (dashboard “working hours”). */
+  workingSec: number;
+  /** Cumulative free-from-task seconds for the day. */
+  freeFromTaskSec: number;
   expectedHours: number;
   remainingHours: number;
   tasks: EveningTaskRow[];
@@ -419,11 +423,12 @@ function emptyState(message: string, cols = 8) {
 
 function employeeHoursSummary(emp: EveningEmployeeSection) {
   const items = [
-    { label: "Today's Locked Task Time", value: formatLockedDuration(emp.taskLockedSec) },
-    { label: "Today's Locked Ticket Time", value: formatLockedDuration(emp.ticketLockedSec) },
-    { label: 'Total Locked Working Hours', value: formatLockedDuration(emp.totalLockedSec) },
-    { label: 'Expected Working Hours', value: formatLockedDuration(Math.round(emp.expectedHours * 3600)) },
-    { label: 'Remaining Working Hours', value: formatLockedDuration(Math.round(emp.remainingHours * 3600)) },
+    { label: 'Lock Time', value: formatLockedDuration(emp.totalLockedSec) },
+    { label: 'Working Time', value: formatLockedDuration(emp.workingSec) },
+    { label: 'Free From Task', value: formatLockedDuration(emp.freeFromTaskSec) },
+    { label: 'Task Lock', value: formatLockedDuration(emp.taskLockedSec) },
+    { label: 'Ticket Lock', value: formatLockedDuration(emp.ticketLockedSec) },
+    { label: 'Expected', value: formatLockedDuration(Math.round(emp.expectedHours * 3600)) },
   ];
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;background:${BRAND_SOFT};border:1px solid #d1e7dd;border-radius:10px">
@@ -435,7 +440,7 @@ function employeeHoursSummary(emp: EveningEmployeeSection) {
               ${items
                 .map(
                   (it) => `
-                <td style="padding:4px 6px;vertical-align:top;width:20%">
+                <td style="padding:4px 6px;vertical-align:top;width:16.6%">
                   <div style="font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:.03em;font-weight:600">${esc(it.label)}</div>
                   <div style="font-size:14px;font-weight:700;color:${BRAND};margin-top:3px">${esc(it.value)}</div>
                 </td>`,
@@ -531,9 +536,9 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
               </td>
               <td align="right" style="vertical-align:middle;font-size:11px;line-height:1.55">
                 <div>Tasks: <strong>${esc(emp.taskCount)}</strong> &nbsp;·&nbsp; Tickets: <strong>${esc(emp.ticketCount)}</strong></div>
-                <div>Task time: <strong>${esc(formatLockedDuration(emp.taskLockedSec))}</strong></div>
-                <div>Ticket time: <strong>${esc(formatLockedDuration(emp.ticketLockedSec))}</strong></div>
-                <div>Total locked: <strong>${esc(formatLockedDuration(emp.totalLockedSec))}</strong></div>
+                <div>Lock time: <strong>${esc(formatLockedDuration(emp.totalLockedSec))}</strong></div>
+                <div>Working time: <strong>${esc(formatLockedDuration(emp.workingSec))}</strong></div>
+                <div>Free from task: <strong>${esc(formatLockedDuration(emp.freeFromTaskSec))}</strong></div>
               </td>
             </tr>
           </table>
@@ -592,6 +597,8 @@ export function buildEveningHtml(input: {
     closedTickets: number;
     openTickets: number;
     totalLockedSec: number;
+    totalWorkingSec: number;
+    totalFreeFromTaskSec: number;
   };
   employees: EveningEmployeeSection[];
 }) {
@@ -607,10 +614,22 @@ export function buildEveningHtml(input: {
       { label: 'Closed', value: s.closedTickets, accent: '#16a34a', icon: '✓' },
       { label: 'Open', value: s.openTickets, accent: '#ea580c', icon: 'O' },
       {
-        label: 'Total Locked Hours',
+        label: 'Lock Time',
         value: formatLockedDuration(s.totalLockedSec),
         accent: BRAND,
-        icon: 'H',
+        icon: 'L',
+      },
+      {
+        label: 'Working Time',
+        value: formatLockedDuration(s.totalWorkingSec),
+        accent: '#16a34a',
+        icon: 'W',
+      },
+      {
+        label: 'Free From Task',
+        value: formatLockedDuration(s.totalFreeFromTaskSec),
+        accent: '#dc2626',
+        icon: 'F',
       },
     ])}
 
@@ -633,7 +652,11 @@ export function buildEveningHtml(input: {
             <strong>${esc(s.totalTickets)}</strong> Tickets
             (${esc(s.closedTickets)} Closed, ${esc(s.openTickets)} Open)
             &nbsp;·&nbsp;
-            Total Time: <strong style="color:${BRAND}">${esc(formatLockedDuration(s.totalLockedSec))}</strong>
+            Lock: <strong style="color:${BRAND}">${esc(formatLockedDuration(s.totalLockedSec))}</strong>
+            &nbsp;·&nbsp;
+            Working: <strong style="color:${BRAND}">${esc(formatLockedDuration(s.totalWorkingSec))}</strong>
+            &nbsp;·&nbsp;
+            Free from task: <strong style="color:#dc2626">${esc(formatLockedDuration(s.totalFreeFromTaskSec))}</strong>
           </div>
         </td>
       </tr>

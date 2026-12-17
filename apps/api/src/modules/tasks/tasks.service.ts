@@ -618,6 +618,7 @@ export class TasksService {
         item: null,
         freeSince: null,
         lockedFreeSec: null,
+        dailyFreeSec: 0,
       };
     }
 
@@ -665,6 +666,7 @@ export class TasksService {
         },
         freeSince: null,
         lockedFreeSec: locked.lockedFreeSec,
+        dailyFreeSec: locked.dailyFreeSec,
       };
     }
 
@@ -683,6 +685,7 @@ export class TasksService {
         },
         freeSince: null,
         lockedFreeSec: locked.lockedFreeSec,
+        dailyFreeSec: locked.dailyFreeSec,
       };
     }
 
@@ -694,6 +697,7 @@ export class TasksService {
       item: null,
       freeSince: freeStatus.freeSince,
       lockedFreeSec: null,
+      dailyFreeSec: freeStatus.dailyFreeSec,
     };
   }
 

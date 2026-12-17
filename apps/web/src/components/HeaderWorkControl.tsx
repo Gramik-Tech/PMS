@@ -104,10 +104,16 @@ export function HeaderWorkControl() {
   }, [menuOpen]);
 
   const freeSince = active?.freeSince ?? null;
+  const dailyFreeSec =
+    typeof active?.dailyFreeSec === 'number' && active.dailyFreeSec > 0
+      ? active.dailyFreeSec
+      : 0;
   const lockedFreeSec =
     typeof active?.lockedFreeSec === 'number' && active.lockedFreeSec > 0
       ? active.lockedFreeSec
-      : null;
+      : dailyFreeSec > 0
+        ? dailyFreeSec
+        : null;
   const mode: Mode =
     active?.active && active.item
       ? 'working'
@@ -117,8 +123,8 @@ export function HeaderWorkControl() {
           ? 'free'
           : 'idle';
 
-  // Working: CODE · WORKING · 00:00:00 — Free (no task timer): FREE · 00:00:00 (red)
-  // While working, also show locked FREE · HH:MM:SS from before this track started.
+  // Working: CODE · WORKING · 00:00:00 — Free (no task timer): FREE · day total (red)
+  // While working, also show locked FREE · day total next to the work clock.
   const code =
     mode === 'working'
       ? active?.item?.code || '—'
@@ -134,7 +140,7 @@ export function HeaderWorkControl() {
       : mode === 'break'
         ? breakSnap?.title || ''
         : mode === 'free'
-          ? 'Free from task'
+          ? 'Free from task (today total)'
           : '';
 
   const elapsedSec = useMemo(() => {
@@ -144,12 +150,12 @@ export function HeaderWorkControl() {
     if (mode === 'break' && breakSnap?.brokeAt) {
       return (nowMs - new Date(breakSnap.brokeAt).getTime()) / 1000;
     }
-    // Free clock ticks while no task/ticket timer is active; task start locks freeSince.
+    // Free clock = prior daily segments + live open freeSince (whole day cumulative).
     if (mode === 'free' && freeSince) {
-      return (nowMs - new Date(freeSince).getTime()) / 1000;
+      return dailyFreeSec + (nowMs - new Date(freeSince).getTime()) / 1000;
     }
     return 0;
-  }, [mode, active, breakSnap, freeSince, nowMs]);
+  }, [mode, active, breakSnap, freeSince, dailyFreeSec, nowMs]);
 
   const statusLabel =
     mode === 'working' ? 'Working' : mode === 'break' ? 'Break' : mode === 'free' ? null : 'Idle';
@@ -313,7 +319,7 @@ export function HeaderWorkControl() {
       {showLockedFree ? (
         <div
           className="header-work-meta header-work-meta--free"
-          title="Free from task (locked before this track)"
+          title="Free from task (today total, locked while working)"
         >
           <span className="header-work-code">FREE</span>
           <span className="header-work-sep" aria-hidden>

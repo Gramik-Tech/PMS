@@ -15,6 +15,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { WorkforceLiveService } from '../dashboard/workforce-live.service';
+import { FreeFromTaskService } from '../notifications/free-from-task.service';
 import {
   endOfIstDay,
   expectedHoursForIstDay,
@@ -61,6 +62,7 @@ export class AutomatedReportsService {
     private prisma: PrismaService,
     private mail: MailService,
     private workforce: WorkforceLiveService,
+    private freeFromTask: FreeFromTaskService,
   ) {}
 
   assertSuperAdmin(user: AuthUser) {
@@ -575,6 +577,20 @@ export class AutomatedReportsService {
       ticketsByEmp.set(emp.id, list);
     }
 
+    const freeWatches = await this.prisma.employeeFreeFromTaskWatch.findMany({
+      where: { employeeId: { in: eligible.map((e) => e.id) } },
+      select: {
+        employeeId: true,
+        dailyFreeSec: true,
+        freeDay: true,
+        lockedFreeSec: true,
+        freeSince: true,
+        onBreak: true,
+      },
+    });
+    const freeWatchByEmp = new Map(freeWatches.map((w) => [w.employeeId, w]));
+    const todayStr = formatIstDate(now);
+
     const eveningEmployees: EveningEmployeeSection[] = [];
 
     for (const emp of eligible) {
@@ -594,6 +610,17 @@ export class AutomatedReportsService {
         ...(taskIntervalsByEmp.get(emp.id) || []),
         ...(ticketIntervalsByEmp.get(emp.id) || []),
       ]);
+
+      let freeFromTaskSec = 0;
+      if (dateStr === todayStr) {
+        freeFromTaskSec = await this.freeFromTask.todayFreeSec(emp.id, now);
+      } else {
+        const watch = freeWatchByEmp.get(emp.id);
+        if (watch?.freeDay && formatIstDate(watch.freeDay) === dateStr) {
+          freeFromTaskSec =
+            watch.lockedFreeSec != null ? watch.lockedFreeSec : watch.dailyFreeSec;
+        }
+      }
 
       const taskMap = new Map<string, EveningTaskRow>();
       const lockedTaskMeta = taskMetaByEmp.get(emp.id) || new Map();
@@ -716,6 +743,8 @@ export class AutomatedReportsService {
         taskLockedSec: taskSecs,
         ticketLockedSec: ticketSecs,
         totalLockedSec: totalSecs,
+        workingSec: totalSecs,
+        freeFromTaskSec,
         expectedHours,
         remainingHours,
         tasks,
@@ -738,9 +767,11 @@ export class AutomatedReportsService {
     let totalTasks = 0;
     let totalTickets = 0;
     let totalLockedSec = 0;
+    let totalFreeFromTaskSec = 0;
 
     for (const emp of eveningEmployees) {
       totalLockedSec += emp.totalLockedSec;
+      totalFreeFromTaskSec += emp.freeFromTaskSec;
       totalTasks += emp.tasks.length;
       totalTickets += emp.tickets.length;
       for (const t of emp.tasks) {
@@ -767,6 +798,8 @@ export class AutomatedReportsService {
         closedTickets,
         openTickets,
         totalLockedSec,
+        totalWorkingSec: totalLockedSec,
+        totalFreeFromTaskSec,
       },
       employees: eveningEmployees,
     });

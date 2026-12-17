@@ -20,4 +20,6 @@ export type ActiveTimerResponse = {
   freeSince?: string | null;
   /** Frozen free-from-task seconds locked when the current work timer started. */
   lockedFreeSec?: number | null;
+  /** Prior free segments already counted today (before the open freeSince segment). */
+  dailyFreeSec?: number | null;
 };
