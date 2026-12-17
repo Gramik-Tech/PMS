@@ -103,6 +103,47 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /**
+   * Like freeStatus, but if the employee has no active timer and no watch row yet,
+   * start the free clock (without resetting an existing freeSince).
+   */
+  async ensureFreeStatus(employeeId: string) {
+    if (await this.isOnLeaveToday(employeeId)) {
+      await this.clearFree(employeeId);
+      return { free: false as const, freeSince: null };
+    }
+    const watch = await this.prisma.employeeFreeFromTaskWatch.findUnique({
+      where: { employeeId },
+      select: { freeSince: true, onBreak: true },
+    });
+    if (watch?.onBreak) {
+      return { free: false as const, freeSince: null };
+    }
+    if (watch) {
+      return {
+        free: true as const,
+        freeSince: watch.freeSince.toISOString(),
+      };
+    }
+    const now = new Date();
+    // Upsert so concurrent active-timer polls do not clash; never reset freeSince.
+    const row = await this.prisma.employeeFreeFromTaskWatch.upsert({
+      where: { employeeId },
+      create: {
+        employeeId,
+        freeSince: now,
+        lastNotifiedAt: null,
+        onBreak: false,
+      },
+      update: {},
+      select: { freeSince: true, onBreak: true },
+    });
+    if (row.onBreak) {
+      return { free: false as const, freeSince: null };
+    }
+    return { free: true as const, freeSince: row.freeSince.toISOString() };
+  }
+
   private async isOnLeaveToday(employeeId: string, employeeStatus?: EmployeeStatus | string) {
     if (employeeStatus === EmployeeStatus.ON_LEAVE || employeeStatus === 'ON_LEAVE') {
       return true;

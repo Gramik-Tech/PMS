@@ -620,7 +620,7 @@ export class TasksService {
       };
     }
 
-    const [taskSession, ticketSession, freeStatus] = await Promise.all([
+    const [taskSession, ticketSession] = await Promise.all([
       this.prisma.itTaskWorkSession.findFirst({
         where: { employeeId: user.employeeId, isActive: true },
         include: {
@@ -647,7 +647,6 @@ export class TasksService {
           },
         },
       }),
-      this.freeFromTask.freeStatus(user.employeeId),
     ]);
 
     if (taskSession?.task) {
@@ -682,6 +681,8 @@ export class TasksService {
       };
     }
 
+    // No active timer → ensure free-from-task clock exists (do not reset existing).
+    const freeStatus = await this.freeFromTask.ensureFreeStatus(user.employeeId);
     return {
       active: false as const,
       kind: null,

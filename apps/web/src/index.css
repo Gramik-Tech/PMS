@@ -841,8 +841,20 @@ textarea {
 }
 
 @media (max-width: 720px) {
-  .header-work-meta {
+  .header-work-meta--idle {
     display: none;
+  }
+
+  .header-work-meta--free,
+  .header-work-meta--working,
+  .header-work-meta--break {
+    max-width: min(46vw, 11.5rem);
+  }
+
+  .header-work-meta--free .header-work-code,
+  .header-work-meta--working .header-work-code,
+  .header-work-meta--break .header-work-code {
+    max-width: 4.2rem;
   }
 }
 
