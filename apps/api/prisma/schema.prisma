@@ -322,6 +322,8 @@ model EmployeeFreeFromTaskWatch {
   lastNotifiedAt DateTime?
   /// True while employee is on Break (header control) — suppress free-from-task alerts.
   onBreak        Boolean  @default(false)
+  /// Frozen free-from-task seconds when a work timer started (shown while WORKING).
+  lockedFreeSec  Int?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

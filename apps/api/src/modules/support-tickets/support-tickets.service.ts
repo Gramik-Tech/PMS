@@ -611,7 +611,7 @@ export class SupportTicketsService {
       },
     });
 
-    await this.freeFromTask.clearFree(user.employeeId);
+    await this.freeFromTask.lockFree(user.employeeId);
 
     if (ticket.status === GuestTicketStatus.OPEN) {
       await this.prisma.guestTicket.update({

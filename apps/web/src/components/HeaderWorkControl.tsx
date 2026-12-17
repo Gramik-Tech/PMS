@@ -104,6 +104,10 @@ export function HeaderWorkControl() {
   }, [menuOpen]);
 
   const freeSince = active?.freeSince ?? null;
+  const lockedFreeSec =
+    typeof active?.lockedFreeSec === 'number' && active.lockedFreeSec > 0
+      ? active.lockedFreeSec
+      : null;
   const mode: Mode =
     active?.active && active.item
       ? 'working'
@@ -114,6 +118,7 @@ export function HeaderWorkControl() {
           : 'idle';
 
   // Working: CODE · WORKING · 00:00:00 — Free (no task timer): FREE · 00:00:00 (red)
+  // While working, also show locked FREE · HH:MM:SS from before this track started.
   const code =
     mode === 'working'
       ? active?.item?.code || '—'
@@ -139,7 +144,7 @@ export function HeaderWorkControl() {
     if (mode === 'break' && breakSnap?.brokeAt) {
       return (nowMs - new Date(breakSnap.brokeAt).getTime()) / 1000;
     }
-    // Free clock ticks while no task/ticket timer is active; task start clears freeSince.
+    // Free clock ticks while no task/ticket timer is active; task start locks freeSince.
     if (mode === 'free' && freeSince) {
       return (nowMs - new Date(freeSince).getTime()) / 1000;
     }
@@ -151,6 +156,7 @@ export function HeaderWorkControl() {
   const primaryLabel =
     mode === 'working' ? 'Break' : mode === 'break' ? 'Start' : 'Start';
   const showTimer = mode === 'working' || mode === 'break' || mode === 'free';
+  const showLockedFree = mode === 'working' && lockedFreeSec != null;
 
   async function stopTimer(reason?: 'BREAK') {
     if (!active?.item || !active.kind) return;
@@ -304,6 +310,18 @@ export function HeaderWorkControl() {
 
   return (
     <div className="header-work" ref={rootRef}>
+      {showLockedFree ? (
+        <div
+          className="header-work-meta header-work-meta--free"
+          title="Free from task (locked before this track)"
+        >
+          <span className="header-work-code">FREE</span>
+          <span className="header-work-sep" aria-hidden>
+            ·
+          </span>
+          <span className="header-work-timer tabular-nums">{formatHms(lockedFreeSec)}</span>
+        </div>
+      ) : null}
       <div
         className={`header-work-meta header-work-meta--${mode}`}
         title={title || undefined}

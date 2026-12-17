@@ -63,8 +63,19 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     await this.prisma.employeeFreeFromTaskWatch.upsert({
       where: { employeeId },
-      create: { employeeId, freeSince: now, lastNotifiedAt: null, onBreak: false },
-      update: { freeSince: now, lastNotifiedAt: null, onBreak: false },
+      create: {
+        employeeId,
+        freeSince: now,
+        lastNotifiedAt: null,
+        onBreak: false,
+        lockedFreeSec: null,
+      },
+      update: {
+        freeSince: now,
+        lastNotifiedAt: null,
+        onBreak: false,
+        lockedFreeSec: null,
+      },
     });
   }
 
@@ -77,7 +88,13 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     await this.prisma.employeeFreeFromTaskWatch.upsert({
       where: { employeeId },
-      create: { employeeId, freeSince: now, lastNotifiedAt: null, onBreak: true },
+      create: {
+        employeeId,
+        freeSince: now,
+        lastNotifiedAt: null,
+        onBreak: true,
+        lockedFreeSec: null,
+      },
       update: { onBreak: true, lastNotifiedAt: null },
     });
   }
@@ -88,13 +105,48 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Header free-from-task elapsed clock (suppressed while on break). */
+  /**
+   * Freeze free-from-task elapsed time when a work timer starts.
+   * Keeps the locked duration so the header can show it while WORKING.
+   */
+  async lockFree(employeeId: string) {
+    const watch = await this.prisma.employeeFreeFromTaskWatch.findUnique({
+      where: { employeeId },
+      select: { freeSince: true, onBreak: true, lockedFreeSec: true },
+    });
+    if (!watch) return null;
+    if (watch.lockedFreeSec != null) return watch.lockedFreeSec;
+    if (watch.onBreak) {
+      await this.clearFree(employeeId);
+      return null;
+    }
+    const lockedFreeSec = Math.max(
+      0,
+      Math.floor((Date.now() - watch.freeSince.getTime()) / 1000),
+    );
+    await this.prisma.employeeFreeFromTaskWatch.update({
+      where: { employeeId },
+      data: { lockedFreeSec, lastNotifiedAt: null },
+    });
+    return lockedFreeSec;
+  }
+
+  /** Frozen free-from-task seconds while a work timer is active (null if none). */
+  async lockedFreeStatus(employeeId: string) {
+    const watch = await this.prisma.employeeFreeFromTaskWatch.findUnique({
+      where: { employeeId },
+      select: { lockedFreeSec: true },
+    });
+    return { lockedFreeSec: watch?.lockedFreeSec ?? null };
+  }
+
+  /** Header free-from-task elapsed clock (suppressed while on break / locked). */
   async freeStatus(employeeId: string) {
     const watch = await this.prisma.employeeFreeFromTaskWatch.findUnique({
       where: { employeeId },
-      select: { freeSince: true, onBreak: true },
+      select: { freeSince: true, onBreak: true, lockedFreeSec: true },
     });
-    if (!watch || watch.onBreak) {
+    if (!watch || watch.onBreak || watch.lockedFreeSec != null) {
       return { free: false as const, freeSince: null };
     }
     return {
@@ -114,10 +166,24 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     }
     const watch = await this.prisma.employeeFreeFromTaskWatch.findUnique({
       where: { employeeId },
-      select: { freeSince: true, onBreak: true },
+      select: { freeSince: true, onBreak: true, lockedFreeSec: true },
     });
     if (watch?.onBreak) {
       return { free: false as const, freeSince: null };
+    }
+    // Stale lock after timer ended without markFree — start a fresh free clock.
+    if (watch?.lockedFreeSec != null) {
+      const now = new Date();
+      await this.prisma.employeeFreeFromTaskWatch.update({
+        where: { employeeId },
+        data: {
+          freeSince: now,
+          lockedFreeSec: null,
+          lastNotifiedAt: null,
+          onBreak: false,
+        },
+      });
+      return { free: true as const, freeSince: now.toISOString() };
     }
     if (watch) {
       return {
@@ -134,11 +200,12 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
         freeSince: now,
         lastNotifiedAt: null,
         onBreak: false,
+        lockedFreeSec: null,
       },
       update: {},
-      select: { freeSince: true, onBreak: true },
+      select: { freeSince: true, onBreak: true, lockedFreeSec: true },
     });
-    if (row.onBreak) {
+    if (row.onBreak || row.lockedFreeSec != null) {
       return { free: false as const, freeSince: null };
     }
     return { free: true as const, freeSince: row.freeSince.toISOString() };
@@ -204,6 +271,11 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
 
+        // Already locked while working — keep frozen free time; no free alerts.
+        if (watch.lockedFreeSec != null) {
+          continue;
+        }
+
         const [activeTask, activeTicket] = await Promise.all([
           this.prisma.itTaskWorkSession.findFirst({
             where: { employeeId: watch.employeeId, isActive: true },
@@ -216,7 +288,8 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
         ]);
 
         if (activeTask || activeTicket) {
-          await this.clearFree(watch.employeeId);
+          // Freeze free duration instead of deleting so header can still show it.
+          await this.lockFree(watch.employeeId);
           continue;
         }
 

@@ -617,6 +617,7 @@ export class TasksService {
         kind: null,
         item: null,
         freeSince: null,
+        lockedFreeSec: null,
       };
     }
 
@@ -650,6 +651,7 @@ export class TasksService {
     ]);
 
     if (taskSession?.task) {
+      const locked = await this.freeFromTask.lockedFreeStatus(user.employeeId);
       return {
         active: true as const,
         kind: 'TASK' as const,
@@ -662,10 +664,12 @@ export class TasksService {
           sessionId: taskSession.id,
         },
         freeSince: null,
+        lockedFreeSec: locked.lockedFreeSec,
       };
     }
 
     if (ticketSession?.ticket) {
+      const locked = await this.freeFromTask.lockedFreeStatus(user.employeeId);
       return {
         active: true as const,
         kind: 'TICKET' as const,
@@ -678,6 +682,7 @@ export class TasksService {
           sessionId: ticketSession.id,
         },
         freeSince: null,
+        lockedFreeSec: locked.lockedFreeSec,
       };
     }
 
@@ -688,6 +693,7 @@ export class TasksService {
       kind: null,
       item: null,
       freeSince: freeStatus.freeSince,
+      lockedFreeSec: null,
     };
   }
 
@@ -984,7 +990,7 @@ export class TasksService {
       },
     });
 
-    await this.freeFromTask.clearFree(user.employeeId);
+    await this.freeFromTask.lockFree(user.employeeId);
 
     const task = await this.prisma.itTask.findUnique({ where: { id } });
     if (task && task.status !== TaskStatus.IN_PROGRESS) {

@@ -18,4 +18,6 @@ export type ActiveTimerResponse = {
   } | null;
   /** ISO time employee became free (no active timer / not on break). */
   freeSince?: string | null;
+  /** Frozen free-from-task seconds locked when the current work timer started. */
+  lockedFreeSec?: number | null;
 };
