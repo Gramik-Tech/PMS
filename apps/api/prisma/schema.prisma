@@ -324,7 +324,7 @@ model EmployeeFreeFromTaskWatch {
   onBreak        Boolean  @default(false)
   /// Frozen free-from-task seconds when a work timer started (shown while WORKING).
   lockedFreeSec  Int?
-  /// Cumulative free-from-task seconds for freeDay (IST calendar day); keeps adding all day.
+  /// Cumulative free-from-task seconds for freeDay (IST), counted only 09:30–19:00 on working days.
   dailyFreeSec   Int      @default(0)
   /// IST calendar date (UTC midnight) that dailyFreeSec belongs to.
   freeDay        DateTime? @db.Date

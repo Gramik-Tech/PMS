@@ -6,6 +6,7 @@ import {
   notifyTimerChanged,
   PMS_TIMER_CHANGED,
 } from '../lib/activeTimer';
+import { headerFreeElapsedSec } from '../lib/freeWindow';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 
@@ -140,7 +141,7 @@ export function HeaderWorkControl() {
       : mode === 'break'
         ? breakSnap?.title || ''
         : mode === 'free'
-          ? 'Free from task (today total)'
+          ? 'Free from task (09:30–19:00, working days)'
           : '';
 
   const elapsedSec = useMemo(() => {
@@ -150,9 +151,12 @@ export function HeaderWorkControl() {
     if (mode === 'break' && breakSnap?.brokeAt) {
       return (nowMs - new Date(breakSnap.brokeAt).getTime()) / 1000;
     }
-    // Free clock = prior daily segments + live open freeSince (whole day cumulative).
-    if (mode === 'free' && freeSince) {
-      return dailyFreeSec + (nowMs - new Date(freeSince).getTime()) / 1000;
+    // Free clock counts 09:30–19:00 IST on working days only; resets next working day.
+    if (mode === 'free') {
+      if (active?.freeClockRunning !== false && freeSince) {
+        return headerFreeElapsedSec(dailyFreeSec, freeSince, nowMs);
+      }
+      return dailyFreeSec;
     }
     return 0;
   }, [mode, active, breakSnap, freeSince, dailyFreeSec, nowMs]);
@@ -319,7 +323,7 @@ export function HeaderWorkControl() {
       {showLockedFree ? (
         <div
           className="header-work-meta header-work-meta--free"
-          title="Free from task (today total, locked while working)"
+          title="Free from task (09:30–19:00, locked while working)"
         >
           <span className="header-work-code">FREE</span>
           <span className="header-work-sep" aria-hidden>

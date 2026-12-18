@@ -43,6 +43,13 @@ import {
 const DEFAULT_SETTINGS_ID = 'default';
 const DEPT_SETTINGS_PREFIX = 'dept:';
 
+export type NamedReportKey = 'it' | 'finance';
+
+const NAMED_REPORT_DEPARTMENT: Record<NamedReportKey, string> = {
+  it: 'IT',
+  finance: 'Finance',
+};
+
 const OPEN_TASK: TaskStatus[] = [
   TaskStatus.NEW,
   TaskStatus.TRIAGED,
@@ -100,6 +107,75 @@ export class AutomatedReportsService {
     return DEFAULT_SETTINGS_ID;
   }
 
+  private normalizeReportKey(reportKey?: string | null): NamedReportKey {
+    return reportKey === 'finance' ? 'finance' : 'it';
+  }
+
+  private async departmentByName(name: string) {
+    const dept = await this.prisma.department.findFirst({
+      where: { name, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (!dept) {
+      throw new BadRequestException(`${name} department not found`);
+    }
+    return dept;
+  }
+
+  private async settingsIdForNamedReport(reportKey: NamedReportKey) {
+    const dept = await this.departmentByName(NAMED_REPORT_DEPARTMENT[reportKey]);
+    return `${DEPT_SETTINGS_PREFIX}${dept.id}`;
+  }
+
+  /** Super Admin IT/Finance reports live on department settings rows. */
+  private async ensureNamedReportSettings() {
+    const itId = await this.settingsIdForNamedReport('it');
+    const financeId = await this.settingsIdForNamedReport('finance');
+    const defaults = await this.getSettingsById(DEFAULT_SETTINGS_ID);
+    const it = await this.getSettingsById(itId);
+    await this.getSettingsById(financeId);
+
+    const itNeedsCopy =
+      !(it.toEmails || []).length &&
+      Boolean((defaults.toEmails || []).length || (defaults.ccEmails || []).length);
+    if (itNeedsCopy) {
+      await this.prisma.automatedReportSettings.update({
+        where: { id: itId },
+        data: {
+          morningEnabled: defaults.morningEnabled,
+          eveningEnabled: defaults.eveningEnabled,
+          morningTime: defaults.morningTime,
+          eveningTime: defaults.eveningTime,
+          toEmails: defaults.toEmails,
+          ccEmails: defaults.ccEmails,
+          bccEmails: defaults.bccEmails,
+          locationFilter: defaults.locationFilter,
+          workingDays: defaults.workingDays,
+          sendIndividual: defaults.sendIndividual,
+          sendConsolidated: defaults.sendConsolidated,
+          lastMorningSentDate: defaults.lastMorningSentDate,
+          lastEveningSentDate: defaults.lastEveningSentDate,
+        },
+      });
+    }
+
+    // Stop the old all-departments global report so IT/Finance do not double-send.
+    if (defaults.morningEnabled || defaults.eveningEnabled) {
+      await this.prisma.automatedReportSettings.update({
+        where: { id: DEFAULT_SETTINGS_ID },
+        data: { morningEnabled: false, eveningEnabled: false },
+      });
+    }
+  }
+
+  private async resolveSettingsId(user: AuthUser, reportKey?: string | null) {
+    if (isDepartmentScopedAdmin(user)) {
+      return this.settingsIdFor(user);
+    }
+    await this.ensureNamedReportSettings();
+    return this.settingsIdForNamedReport(this.normalizeReportKey(reportKey));
+  }
+
   private departmentIdFromSettingsId(settingsId: string): string | null {
     if (settingsId.startsWith(DEPT_SETTINGS_PREFIX)) {
       return settingsId.slice(DEPT_SETTINGS_PREFIX.length) || null;
@@ -126,9 +202,11 @@ export class AutomatedReportsService {
     return this.getSettingsById(DEFAULT_SETTINGS_ID);
   }
 
-  async getSettingsForUser(user: AuthUser) {
+  async getSettingsForUser(user: AuthUser, reportKey?: string | null) {
     this.assertCanManageReports(user);
-    const settings = await this.getSettingsById(this.settingsIdFor(user));
+    const settings = await this.getSettingsById(
+      await this.resolveSettingsId(user, reportKey),
+    );
     const departmentId = this.departmentIdFromSettingsId(settings.id);
     let departmentName: string | null = null;
     if (departmentId) {
@@ -138,17 +216,20 @@ export class AutomatedReportsService {
       });
       departmentName = dept?.name ?? null;
     }
+    const namedKey =
+      departmentName === 'Finance' ? 'finance' : departmentName === 'IT' ? 'it' : null;
     return {
       ...settings,
       scope: departmentId ? ('department' as const) : ('global' as const),
       departmentId,
       departmentName,
+      reportKey: isDepartmentScopedAdmin(user) ? namedKey : this.normalizeReportKey(reportKey),
     };
   }
 
   async updateSettings(user: AuthUser, dto: UpdateAutomatedReportSettingsDto) {
     this.assertCanManageReports(user);
-    const settingsId = this.settingsIdFor(user);
+    const settingsId = await this.resolveSettingsId(user, dto.reportKey);
     await this.getSettingsById(settingsId);
 
     // Department admins may only include employees from their own department.
@@ -185,7 +266,7 @@ export class AutomatedReportsService {
         updatedById: user.userId,
       },
     });
-    return this.getSettingsForUser(user);
+    return this.getSettingsForUser(user, dto.reportKey);
   }
 
   private async teamLabelForSettings(settingsId: string) {
@@ -936,9 +1017,14 @@ export class AutomatedReportsService {
     });
   }
 
-  async previewHtml(user: AuthUser, type: 'morning' | 'evening', date?: string) {
+  async previewHtml(
+    user: AuthUser,
+    type: 'morning' | 'evening',
+    date?: string,
+    reportKey?: string | null,
+  ) {
     this.assertCanManageReports(user);
-    const settingsId = this.settingsIdFor(user);
+    const settingsId = await this.resolveSettingsId(user, reportKey);
     const built =
       type === 'morning'
         ? await this.buildMorningReport(date, settingsId)
@@ -947,29 +1033,44 @@ export class AutomatedReportsService {
   }
 
   /** Preview button: generate + send email to configured recipients. */
-  async previewAndSend(user: AuthUser, type: 'morning' | 'evening', date?: string) {
+  async previewAndSend(
+    user: AuthUser,
+    type: 'morning' | 'evening',
+    date?: string,
+    reportKey?: string | null,
+  ) {
     this.assertCanManageReports(user);
     return this.dispatch(type, {
       kind: AutomatedReportKind.PREVIEW,
       date,
       triggeredBy: user.userId,
       force: true,
-      settingsId: this.settingsIdFor(user),
+      settingsId: await this.resolveSettingsId(user, reportKey),
     });
   }
 
-  async sendTest(user: AuthUser, type: 'morning' | 'evening', date?: string) {
+  async sendTest(
+    user: AuthUser,
+    type: 'morning' | 'evening',
+    date?: string,
+    reportKey?: string | null,
+  ) {
     this.assertCanManageReports(user);
     return this.dispatch(type, {
       kind: AutomatedReportKind.TEST,
       date,
       triggeredBy: user.userId,
       force: true,
-      settingsId: this.settingsIdFor(user),
+      settingsId: await this.resolveSettingsId(user, reportKey),
     });
   }
 
-  async sendNow(user: AuthUser, type: 'morning' | 'evening', date?: string) {
+  async sendNow(
+    user: AuthUser,
+    type: 'morning' | 'evening',
+    date?: string,
+    reportKey?: string | null,
+  ) {
     this.assertCanManageReports(user);
     return this.dispatch(type, {
       kind: type === 'morning' ? AutomatedReportKind.MORNING : AutomatedReportKind.EVENING,
@@ -977,21 +1078,24 @@ export class AutomatedReportsService {
       triggeredBy: user.userId,
       force: true,
       markScheduled: true,
-      settingsId: this.settingsIdFor(user),
+      settingsId: await this.resolveSettingsId(user, reportKey),
     });
   }
 
   async history(user: AuthUser, take = 50) {
     this.assertCanManageReports(user);
-    const settingsId = this.settingsIdFor(user);
-    const where = isDepartmentScopedAdmin(user)
-      ? {
-          OR: [
-            { triggeredBy: user.userId },
-            { triggeredBy: `scheduler:${settingsId}` },
-          ],
-        }
-      : {};
+    const settingsId = isDepartmentScopedAdmin(user)
+      ? this.settingsIdFor(user)
+      : null;
+    const where =
+      isDepartmentScopedAdmin(user) && settingsId
+        ? {
+            OR: [
+              { triggeredBy: user.userId },
+              { triggeredBy: `scheduler:${settingsId}` },
+            ],
+          }
+        : {};
     return this.prisma.emailDeliveryLog.findMany({
       where,
       orderBy: { createdAt: 'desc' },
@@ -1119,13 +1223,11 @@ export class AutomatedReportsService {
   /** Called by scheduler — respects enable flags, working days, and once-per-day lock. */
   async runScheduledIfDue() {
     const ist = this.istParts();
+    await this.ensureNamedReportSettings();
     const allSettings = await this.prisma.automatedReportSettings.findMany();
-    // Ensure global default exists even if never opened in UI.
-    if (!allSettings.some((s) => s.id === DEFAULT_SETTINGS_ID)) {
-      allSettings.push(await this.getSettingsById(DEFAULT_SETTINGS_ID));
-    }
 
     for (const settings of allSettings) {
+      if (settings.id === DEFAULT_SETTINGS_ID) continue;
       if (!settings.workingDays?.includes(ist.weekday)) continue;
 
       const trySend = async (

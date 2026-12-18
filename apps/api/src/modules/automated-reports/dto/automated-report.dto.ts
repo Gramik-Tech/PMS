@@ -12,6 +12,10 @@ import {
 
 export class UpdateAutomatedReportSettingsDto {
   @IsOptional()
+  @IsIn(['it', 'finance'])
+  reportKey?: 'it' | 'finance';
+
+  @IsOptional()
   @IsBoolean()
   morningEnabled?: boolean;
 
@@ -74,4 +78,8 @@ export class SendReportDto {
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date?: string;
+
+  @IsOptional()
+  @IsIn(['it', 'finance'])
+  reportKey?: 'it' | 'finance';
 }

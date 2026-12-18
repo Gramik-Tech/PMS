@@ -165,6 +165,7 @@ export class WorkforceLiveService {
     const ids = employees.map((e) => e.id);
     const userIds = employees.map((e) => e.user.id);
     const empByUserId = new Map(employees.map((e) => [e.user.id, e]));
+    const departmentScoped = Boolean(query.departmentId || query.scopedDepartmentId);
 
     const empty = {
       generatedAt: now.toISOString(),
@@ -345,6 +346,9 @@ export class WorkforceLiveService {
       this.prisma.itTask.findMany({
         where: {
           deletedAt: null,
+          ...(departmentScoped
+            ? { assignments: { some: { employeeId: { in: ids }, isPrimary: true } } }
+            : {}),
           OR: [
             { startDate: { gte: from, lte: to } },
             { dueDate: { gte: from, lte: to } },
@@ -368,6 +372,7 @@ export class WorkforceLiveService {
       }),
       this.prisma.guestTicket.findMany({
         where: {
+          ...(departmentScoped ? { assignedToId: { in: userIds } } : {}),
           OR: [
             { createdAt: { gte: from, lte: to } },
             { status: { in: OPEN_TICKET }, assignedToId: { in: userIds } },

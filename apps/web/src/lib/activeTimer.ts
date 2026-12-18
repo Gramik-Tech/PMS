@@ -22,4 +22,6 @@ export type ActiveTimerResponse = {
   lockedFreeSec?: number | null;
   /** Prior free segments already counted today (before the open freeSince segment). */
   dailyFreeSec?: number | null;
+  /** True while the free clock should tick (working day, 09:30–19:00 IST). */
+  freeClockRunning?: boolean | null;
 };

@@ -2,6 +2,12 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { EmployeeStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatIstDate } from '../kpis/kpi-dashboard.util';
+import {
+  capDailyFreeSec,
+  capPriorDailyFreeSec,
+  clippedFreeSeconds,
+  isFreeClockRunning,
+} from './free-window.util';
 
 /** Poll for free-watch hygiene (leave / active timer). No bell notifications. */
 const TICK_MS = 5 * 60 * 1000;
@@ -53,7 +59,7 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
       select: { dailyFreeSec: true, freeDay: true },
     });
     const dailyFreeSec = this.sameFreeDay(existing?.freeDay, today)
-      ? existing?.dailyFreeSec ?? 0
+      ? capDailyFreeSec(existing?.dailyFreeSec ?? 0, now)
       : 0;
     await this.prisma.employeeFreeFromTaskWatch.upsert({
       where: { employeeId },
@@ -122,18 +128,18 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!watch) return null;
-    if (watch.lockedFreeSec != null) return watch.lockedFreeSec;
+    if (watch.lockedFreeSec != null) return capDailyFreeSec(watch.lockedFreeSec);
     if (watch.onBreak) {
       await this.clearFree(employeeId);
       return null;
     }
-    const today = this.todayFreeDay();
-    const priorDaily = this.sameFreeDay(watch.freeDay, today) ? watch.dailyFreeSec : 0;
-    const segmentSec = Math.max(
-      0,
-      Math.floor((Date.now() - watch.freeSince.getTime()) / 1000),
-    );
-    const dailyFreeSec = priorDaily + segmentSec;
+    const now = new Date();
+    const today = this.todayFreeDay(now);
+    const priorDaily = this.sameFreeDay(watch.freeDay, today)
+      ? capPriorDailyFreeSec(watch.dailyFreeSec, watch.freeSince, now)
+      : 0;
+    const segmentSec = clippedFreeSeconds(watch.freeSince, now, now);
+    const dailyFreeSec = capDailyFreeSec(priorDaily + segmentSec, now);
     await this.prisma.employeeFreeFromTaskWatch.update({
       where: { employeeId },
       data: {
@@ -153,10 +159,19 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
       select: { lockedFreeSec: true, dailyFreeSec: true, freeDay: true },
     });
     if (!watch) return { lockedFreeSec: null, dailyFreeSec: 0 };
-    const today = this.todayFreeDay();
-    const dailyFreeSec = this.sameFreeDay(watch.freeDay, today) ? watch.dailyFreeSec : 0;
+    const now = new Date();
+    const today = this.todayFreeDay(now);
+    const dailyFreeSec = this.sameFreeDay(watch.freeDay, today)
+      ? capDailyFreeSec(watch.dailyFreeSec, now)
+      : 0;
+    const locked =
+      watch.lockedFreeSec != null
+        ? capDailyFreeSec(watch.lockedFreeSec, now)
+        : dailyFreeSec > 0
+          ? dailyFreeSec
+          : null;
     return {
-      lockedFreeSec: watch.lockedFreeSec ?? (dailyFreeSec > 0 ? dailyFreeSec : null),
+      lockedFreeSec: locked,
       dailyFreeSec,
     };
   }
@@ -174,14 +189,27 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!watch || watch.onBreak || watch.lockedFreeSec != null) {
-      return { free: false as const, freeSince: null, dailyFreeSec: 0 };
+      return {
+        free: false as const,
+        freeSince: null,
+        dailyFreeSec: 0,
+        freeClockRunning: false,
+      };
     }
-    const today = this.todayFreeDay();
-    const dailyFreeSec = this.sameFreeDay(watch.freeDay, today) ? watch.dailyFreeSec : 0;
+    const now = new Date();
+    const today = this.todayFreeDay(now);
+    const prior = this.sameFreeDay(watch.freeDay, today)
+      ? capPriorDailyFreeSec(watch.dailyFreeSec, watch.freeSince, now)
+      : 0;
+    const running = isFreeClockRunning(now);
+    const dailyFreeSec = running
+      ? prior
+      : capDailyFreeSec(prior + clippedFreeSeconds(watch.freeSince, now, now), now);
     return {
       free: true as const,
       freeSince: watch.freeSince.toISOString(),
       dailyFreeSec,
+      freeClockRunning: running,
     };
   }
 
@@ -192,7 +220,12 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
   async ensureFreeStatus(employeeId: string) {
     if (await this.isOnLeaveToday(employeeId)) {
       await this.clearFree(employeeId);
-      return { free: false as const, freeSince: null, dailyFreeSec: 0 };
+      return {
+        free: false as const,
+        freeSince: null,
+        dailyFreeSec: 0,
+        freeClockRunning: false,
+      };
     }
     const today = this.todayFreeDay();
     const watch = await this.prisma.employeeFreeFromTaskWatch.findUnique({
@@ -206,14 +239,23 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (watch?.onBreak) {
-      return { free: false as const, freeSince: null, dailyFreeSec: 0 };
+      return {
+        free: false as const,
+        freeSince: null,
+        dailyFreeSec: 0,
+        freeClockRunning: false,
+      };
     }
+    const now = new Date();
+    const running = isFreeClockRunning(now);
     const dailyFreeSec = this.sameFreeDay(watch?.freeDay, today)
-      ? watch?.dailyFreeSec ?? 0
+      ? watch?.freeSince
+        ? capPriorDailyFreeSec(watch.dailyFreeSec ?? 0, watch.freeSince, now)
+        : capDailyFreeSec(watch?.dailyFreeSec ?? 0, now)
       : 0;
     // Stale lock after timer ended without markFree — resume free clock, keep daily total.
     if (watch?.lockedFreeSec != null) {
-      const now = new Date();
+      const lockedDaily = capDailyFreeSec(watch.lockedFreeSec, now);
       await this.prisma.employeeFreeFromTaskWatch.update({
         where: { employeeId },
         data: {
@@ -221,14 +263,15 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
           lockedFreeSec: null,
           lastNotifiedAt: null,
           onBreak: false,
-          dailyFreeSec,
+          dailyFreeSec: lockedDaily,
           freeDay: today,
         },
       });
       return {
         free: true as const,
         freeSince: now.toISOString(),
-        dailyFreeSec,
+        dailyFreeSec: lockedDaily,
+        freeClockRunning: running,
       };
     }
     if (watch) {
@@ -240,16 +283,30 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
         return {
           free: true as const,
           freeSince: watch.freeSince.toISOString(),
-          dailyFreeSec: 0,
+          dailyFreeSec: running
+            ? 0
+            : clippedFreeSeconds(watch.freeSince, now, now),
+          freeClockRunning: running,
         };
+      }
+      if (dailyFreeSec !== (watch.dailyFreeSec ?? 0)) {
+        await this.prisma.employeeFreeFromTaskWatch.update({
+          where: { employeeId },
+          data: { dailyFreeSec, freeDay: today },
+        });
       }
       return {
         free: true as const,
         freeSince: watch.freeSince.toISOString(),
-        dailyFreeSec,
+        dailyFreeSec: running
+          ? dailyFreeSec
+          : capDailyFreeSec(
+              dailyFreeSec + clippedFreeSeconds(watch.freeSince, now, now),
+              now,
+            ),
+        freeClockRunning: running,
       };
     }
-    const now = new Date();
     const row = await this.prisma.employeeFreeFromTaskWatch.upsert({
       where: { employeeId },
       create: {
@@ -271,12 +328,26 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (row.onBreak || row.lockedFreeSec != null) {
-      return { free: false as const, freeSince: null, dailyFreeSec: 0 };
+      return {
+        free: false as const,
+        freeSince: null,
+        dailyFreeSec: 0,
+        freeClockRunning: false,
+      };
     }
+    const createdDaily = this.sameFreeDay(row.freeDay, today)
+      ? capDailyFreeSec(row.dailyFreeSec, now)
+      : 0;
     return {
       free: true as const,
       freeSince: row.freeSince.toISOString(),
-      dailyFreeSec: this.sameFreeDay(row.freeDay, today) ? row.dailyFreeSec : 0,
+      dailyFreeSec: running
+        ? createdDaily
+        : capDailyFreeSec(
+            createdDaily + clippedFreeSeconds(row.freeSince, now, now),
+            now,
+          ),
+      freeClockRunning: running,
     };
   }
 
@@ -295,10 +366,10 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     if (!watch) return 0;
     const today = this.todayFreeDay(now);
     if (!this.sameFreeDay(watch.freeDay, today)) return 0;
-    if (watch.lockedFreeSec != null) return watch.lockedFreeSec;
-    if (watch.onBreak) return watch.dailyFreeSec;
-    const live = Math.max(0, Math.floor((now.getTime() - watch.freeSince.getTime()) / 1000));
-    return watch.dailyFreeSec + live;
+    if (watch.lockedFreeSec != null) return capDailyFreeSec(watch.lockedFreeSec, now);
+    const prior = capPriorDailyFreeSec(watch.dailyFreeSec, watch.freeSince, now);
+    if (watch.onBreak) return prior;
+    return capDailyFreeSec(prior + clippedFreeSeconds(watch.freeSince, now, now), now);
   }
 
   private async isOnLeaveToday(employeeId: string, employeeStatus?: EmployeeStatus | string) {

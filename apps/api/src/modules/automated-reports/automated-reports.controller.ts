@@ -16,8 +16,14 @@ export class AutomatedReportsController {
 
   @Get('settings')
   @RequirePermissions(PermissionKey.SETTINGS_READ)
-  settings(@CurrentUser() user: AuthUser) {
-    return this.reports.getSettingsForUser(user);
+  settings(
+    @CurrentUser() user: AuthUser,
+    @Query('reportKey') reportKey?: 'it' | 'finance',
+  ) {
+    return this.reports.getSettingsForUser(
+      user,
+      reportKey === 'finance' ? 'finance' : reportKey === 'it' ? 'it' : undefined,
+    );
   }
 
   @Put('settings')
@@ -35,27 +41,33 @@ export class AutomatedReportsController {
     @CurrentUser() user: AuthUser,
     @Query('type') type: 'morning' | 'evening' = 'evening',
     @Query('date') date?: string,
+    @Query('reportKey') reportKey?: 'it' | 'finance',
   ) {
-    return this.reports.previewHtml(user, type === 'morning' ? 'morning' : 'evening', date);
+    return this.reports.previewHtml(
+      user,
+      type === 'morning' ? 'morning' : 'evening',
+      date,
+      reportKey === 'finance' ? 'finance' : reportKey === 'it' ? 'it' : undefined,
+    );
   }
 
   /** Preview button — generates report and sends email. */
   @Post('preview-send')
   @RequirePermissions(PermissionKey.SETTINGS_WRITE)
   previewSend(@CurrentUser() user: AuthUser, @Body() dto: SendReportDto) {
-    return this.reports.previewAndSend(user, dto.type, dto.date);
+    return this.reports.previewAndSend(user, dto.type, dto.date, dto.reportKey);
   }
 
   @Post('send-test')
   @RequirePermissions(PermissionKey.SETTINGS_WRITE)
   sendTest(@CurrentUser() user: AuthUser, @Body() dto: SendReportDto) {
-    return this.reports.sendTest(user, dto.type, dto.date);
+    return this.reports.sendTest(user, dto.type, dto.date, dto.reportKey);
   }
 
   @Post('send-now')
   @RequirePermissions(PermissionKey.SETTINGS_WRITE)
   sendNow(@CurrentUser() user: AuthUser, @Body() dto: SendReportDto) {
-    return this.reports.sendNow(user, dto.type, dto.date);
+    return this.reports.sendNow(user, dto.type, dto.date, dto.reportKey);
   }
 
   @Get('history')

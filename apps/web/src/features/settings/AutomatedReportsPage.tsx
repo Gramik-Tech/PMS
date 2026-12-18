@@ -23,7 +23,10 @@ type ReportSettings = {
   scope?: 'global' | 'department';
   departmentId?: string | null;
   departmentName?: string | null;
+  reportKey?: 'it' | 'finance' | null;
 };
+
+type ReportKey = 'it' | 'finance';
 
 type DeliveryLog = {
   id: string;
@@ -71,12 +74,22 @@ export function AutomatedReportsPage() {
   const [toEmails, setToEmails] = useState<string[]>([]);
   const [ccEmails, setCcEmails] = useState<string[]>([]);
   const [bccEmails, setBccEmails] = useState<string[]>([]);
+  const [reportKey, setReportKey] = useState<ReportKey>('it');
+
+  function reportQuery(extra?: Record<string, string>) {
+    const q = new URLSearchParams(extra);
+    if (!isDeptAdmin) q.set('reportKey', reportKey);
+    return q.toString();
+  }
 
   async function load() {
     setLoading(true);
     try {
+      const settingsPath = isDeptAdmin
+        ? '/automated-reports/settings'
+        : `/automated-reports/settings?${reportQuery()}`;
       const [s, h] = await Promise.all([
-        api<ReportSettings>('/automated-reports/settings'),
+        api<ReportSettings>(settingsPath),
         api<DeliveryLog[]>('/automated-reports/history?take=40'),
       ]);
       setSettings(s);
@@ -92,9 +105,11 @@ export function AutomatedReportsPage() {
   }
 
   useEffect(() => {
+    setPreviewHtml(null);
+    setPreviewSubject(null);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reportKey]);
 
   const workingDaySet = useMemo(
     () => new Set(settings?.workingDays || []),
@@ -124,6 +139,7 @@ export function AutomatedReportsPage() {
           workingDays: settings.workingDays,
           sendIndividual: settings.sendIndividual,
           sendConsolidated: settings.sendConsolidated,
+          ...(!isDeptAdmin ? { reportKey } : {}),
         }),
       });
       setSettings(next);
@@ -143,7 +159,11 @@ export function AutomatedReportsPage() {
     try {
       const res = await api<{ subject: string; date: string }>(path, {
         method: 'POST',
-        body: JSON.stringify({ type: reportType, date: reportDate || undefined }),
+        body: JSON.stringify({
+          type: reportType,
+          date: reportDate || undefined,
+          ...(!isDeptAdmin ? { reportKey } : {}),
+        }),
       });
       push(`${label} OK — ${res.subject}`);
       const h = await api<DeliveryLog[]>('/automated-reports/history?take=40');
@@ -158,12 +178,12 @@ export function AutomatedReportsPage() {
   async function loadPreviewHtml() {
     setBusy('Preview Report');
     try {
-      const q = new URLSearchParams({
+      const q = reportQuery({
         type: reportType,
         ...(reportDate ? { date: reportDate } : {}),
       });
       const res = await api<{ html: string; subject: string }>(
-        `/automated-reports/preview?${q.toString()}`,
+        `/automated-reports/preview?${q}`,
       );
       setPreviewHtml(res.html);
       setPreviewSubject(res.subject);
@@ -188,10 +208,14 @@ export function AutomatedReportsPage() {
       ? settings.departmentName
         ? `${settings.departmentName} department`
         : 'your department'
-      : 'all departments';
+      : reportKey === 'finance'
+        ? 'Finance department'
+        : 'IT department';
   const pageDescription = isDeptAdmin
     ? `Daily morning / evening Task & Ticket report for ${scopeLabel} (Asia/Kolkata). Set recipients below, then preview or send.`
-    : 'Daily morning planning and evening employee-wise Task & Ticket report with locked hours only (Asia/Kolkata). Global Super Admin settings.';
+    : reportKey === 'finance'
+      ? 'Finance report includes only Finance department employees. Recipients stay blank until you add emails (Asia/Kolkata).'
+      : 'IT report includes only IT department employees and goes to the IT recipient list (Asia/Kolkata).';
 
   return (
     <div className="page-stack">
@@ -204,6 +228,25 @@ export function AutomatedReportsPage() {
           </button>
         }
       />
+
+      {!isDeptAdmin ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={`btn ${reportKey === 'it' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setReportKey('it')}
+          >
+            IT Report
+          </button>
+          <button
+            type="button"
+            className={`btn ${reportKey === 'finance' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setReportKey('finance')}
+          >
+            Finance Report
+          </button>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <SectionCard title="Schedule">
@@ -282,12 +325,12 @@ export function AutomatedReportsPage() {
 
         <SectionCard title="Recipients & delivery">
           <div className="space-y-4">
-            {settings.scope === 'department' ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                Report includes only <strong>{scopeLabel}</strong> employees. Add who should
-                receive this department&apos;s daily email.
-              </p>
-            ) : null}
+            <p className="text-sm text-[var(--text-muted)]">
+              Report includes only <strong>{scopeLabel}</strong> employees.
+              {reportKey === 'finance' && !isDeptAdmin
+                ? ' Finance emails are blank until you add recipients.'
+                : ' Add who should receive this department\u2019s daily email.'}
+            </p>
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">To emails</span>
               <EmailChipsInput
