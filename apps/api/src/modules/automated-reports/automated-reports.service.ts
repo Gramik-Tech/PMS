@@ -269,6 +269,7 @@ export class AutomatedReportsService {
     return this.getSettingsForUser(user, dto.reportKey);
   }
 
+  /** Email/report heading team name: IT → IT Team, Finance → Finance Team. */
   private async teamLabelForSettings(settingsId: string) {
     const departmentId = this.departmentIdFromSettingsId(settingsId);
     if (!departmentId) return 'IT Team';
@@ -276,7 +277,9 @@ export class AutomatedReportsService {
       where: { id: departmentId, deletedAt: null },
       select: { name: true },
     });
-    return dept?.name?.trim() || 'Team';
+    const name = dept?.name?.trim();
+    if (!name) return 'Team';
+    return / team$/i.test(name) ? name : `${name} Team`;
   }
 
   private istParts(now = new Date()) {
@@ -484,6 +487,7 @@ export class AutomatedReportsService {
     });
 
     const html = buildMorningHtml({
+      teamLabel,
       dateLabel: ist.dateLabel,
       generatedAt: ist.generatedAt,
       kpis: [
@@ -562,6 +566,7 @@ export class AutomatedReportsService {
 
     if (!ids.length) {
       const html = buildEveningHtml({
+        teamLabel,
         dateLabel,
         generatedAt: ist.generatedAt,
         summary: {
@@ -963,6 +968,7 @@ export class AutomatedReportsService {
     }
 
     const html = buildEveningHtml({
+      teamLabel,
       dateLabel,
       generatedAt: ist.generatedAt,
       summary: {

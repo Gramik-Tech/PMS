@@ -313,11 +313,14 @@ export type MorningRow = {
 };
 
 export function buildMorningHtml(input: {
+  teamLabel?: string;
   dateLabel: string;
   generatedAt: string;
   kpis: { label: string; value: string | number; accent?: string }[];
   rows: MorningRow[];
 }) {
+  const teamLabel = input.teamLabel?.trim() || 'IT Team';
+  const workforce = teamLabel.replace(/\s+Team$/i, '') || 'IT';
   const body = `
     <div style="font-size:16px;font-weight:700;color:${BRAND};margin:0 0 12px">Today's Work Planning</div>
     ${kpiRow(input.kpis)}
@@ -359,8 +362,8 @@ export function buildMorningHtml(input: {
     </table>`;
 
   return shell({
-    title: "Gramik IT Team | Today's Work Planning",
-    subtitle: 'Morning planning report for the IT workforce',
+    title: `Gramik ${teamLabel} | Today's Work Planning`,
+    subtitle: `Morning planning report for the ${workforce} workforce`,
     dateLabel: input.dateLabel,
     generatedAt: input.generatedAt,
     body,
@@ -585,6 +588,7 @@ function employeeSectionHtml(emp: EveningEmployeeSection, index: number) {
 }
 
 export function buildEveningHtml(input: {
+  teamLabel?: string;
   dateLabel: string;
   generatedAt: string;
   summary: {
@@ -662,8 +666,10 @@ export function buildEveningHtml(input: {
       </tr>
     </table>`;
 
+  const teamLabel = input.teamLabel?.trim() || 'IT Team';
+
   return eveningShell({
-    title: 'IT Team – Daily Employee Task & Ticket Report',
+    title: `${teamLabel} – Daily Employee Task & Ticket Report`,
     subtitle: 'Employee-wise Tasks & Tickets | Daily Progress | Automated Report',
     dateLabel: input.dateLabel,
     generatedAt: input.generatedAt,
