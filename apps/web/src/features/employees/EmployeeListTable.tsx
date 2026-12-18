@@ -131,6 +131,7 @@ export function EmployeeListTable({
                 <th>Employee</th>
                 <th>Email</th>
                 <th>Designation</th>
+                <th>Department</th>
                 <th>Location</th>
                 <th>Lock Hours</th>
                 <th>Working / Target</th>
@@ -162,6 +163,7 @@ export function EmployeeListTable({
                     <div className="emp-email">{row.email}</div>
                   </td>
                   <td>{row.designation || '—'}</td>
+                  <td>{row.department || '—'}</td>
                   <td>{row.locationLabel}</td>
                   <td>
                     <span

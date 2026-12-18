@@ -62,6 +62,7 @@ export function EmployeesPage() {
   const [rangeTo, setRangeTo] = useState(() => new Date().toISOString());
   const [rangeLabel, setRangeLabel] = useState('Today');
   const [filterOptions, setFilterOptions] = useState<FilterOptions | null>(null);
+  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -99,6 +100,7 @@ export function EmployeesPage() {
         api<{ date: string; items: DayLeaveItem[] }>(
           `/employees/day-leaves?date=${encodeURIComponent(todayIst)}`,
         ),
+        api<{ id: string; name: string }[]>('/employees/departments'),
       ];
 
       if (canKpi) {
@@ -118,19 +120,21 @@ export function EmployeesPage() {
       const results = await Promise.all(requests);
       const masterList = results[0] as EmployeeMaster[];
       const leaves = results[1] as { date: string; items: DayLeaveItem[] };
+      const departmentList = results[2] as { id: string; name: string }[];
       setMasters(masterList);
       setLeaveIds(new Set((leaves.items || []).map((i) => i.employeeId)));
+      setDepartments(Array.isArray(departmentList) ? departmentList : []);
 
       if (canKpi) {
-        const empDash = results[2] as {
+        const empDash = results[3] as {
           items: KpiEmployeeItem[];
           range: { from: string; to: string; label: string };
         };
-        const hoursDash = results[3] as {
+        const hoursDash = results[4] as {
           items: WorkingHoursItem[];
           range: { from: string; to: string; label: string };
         };
-        const options = results[4] as FilterOptions;
+        const options = results[5] as FilterOptions;
         setKpiItems(empDash.items || []);
         setHoursItems(hoursDash.items || []);
         setFilterOptions(options);
@@ -182,9 +186,10 @@ export function EmployeesPage() {
       if (filters.tab !== 'all' && r.availability !== filters.tab) return false;
       if (filters.availability && r.availability !== filters.availability) return false;
       if (filters.designation && r.designation !== filters.designation) return false;
+      if (filters.departmentId && r.departmentId !== filters.departmentId) return false;
       if (filters.location && r.location !== filters.location) return false;
       if (q) {
-        const hay = `${r.fullName} ${r.email} ${r.employeeCode}`.toLowerCase();
+        const hay = `${r.fullName} ${r.email} ${r.employeeCode} ${r.department || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       if (filters.projectId) {
@@ -199,10 +204,11 @@ export function EmployeesPage() {
   const tabCounts = useMemo(() => {
     const base = rows.filter((r) => {
       if (filters.designation && r.designation !== filters.designation) return false;
+      if (filters.departmentId && r.departmentId !== filters.departmentId) return false;
       if (filters.location && r.location !== filters.location) return false;
       const q = filters.search.trim().toLowerCase();
       if (q) {
-        const hay = `${r.fullName} ${r.email} ${r.employeeCode}`.toLowerCase();
+        const hay = `${r.fullName} ${r.email} ${r.employeeCode} ${r.department || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -216,7 +222,7 @@ export function EmployeesPage() {
       free: count('free'),
       leave: count('leave'),
     };
-  }, [rows, filters.search, filters.designation, filters.location]);
+  }, [rows, filters.search, filters.designation, filters.departmentId, filters.location]);
 
   function applyDraft() {
     setFilters({ ...draft });
@@ -355,6 +361,18 @@ export function EmployeesPage() {
           </select>
           <select
             className="input"
+            value={draft.departmentId}
+            onChange={(e) => setDraft((prev) => ({ ...prev, departmentId: e.target.value }))}
+          >
+            <option value="">All Departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="input"
             value={draft.location}
             onChange={(e) => setDraft((prev) => ({ ...prev, location: e.target.value }))}
           >
@@ -410,7 +428,7 @@ export function EmployeesPage() {
       {loading && rows.length === 0 ? (
         <div className="space-y-5">
           <SkeletonCards count={9} />
-          <SkeletonTable rows={10} cols={8} />
+          <SkeletonTable rows={10} cols={9} />
         </div>
       ) : (
         <>

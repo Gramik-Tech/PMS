@@ -109,6 +109,7 @@ export type EmployeeListFilters = {
   to: string;
   search: string;
   designation: string;
+  departmentId: string;
   location: string;
   projectId: string;
   availability: '' | AvailabilityKind;
@@ -121,6 +122,7 @@ export const defaultEmployeeListFilters = (): EmployeeListFilters => ({
   to: '',
   search: '',
   designation: '',
+  departmentId: '',
   location: '',
   projectId: '',
   availability: '',
