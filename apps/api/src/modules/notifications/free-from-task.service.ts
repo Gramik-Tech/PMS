@@ -365,9 +365,13 @@ export class FreeFromTaskService implements OnModuleInit, OnModuleDestroy {
     });
     if (!watch) return 0;
     const today = this.todayFreeDay(now);
-    if (!this.sameFreeDay(watch.freeDay, today)) return 0;
-    if (watch.lockedFreeSec != null) return capDailyFreeSec(watch.lockedFreeSec, now);
-    const prior = capPriorDailyFreeSec(watch.dailyFreeSec, watch.freeSince, now);
+    const sameDay = this.sameFreeDay(watch.freeDay, today);
+    if (watch.lockedFreeSec != null) {
+      return sameDay ? capDailyFreeSec(watch.lockedFreeSec, now) : 0;
+    }
+    const prior = sameDay
+      ? capPriorDailyFreeSec(watch.dailyFreeSec, watch.freeSince, now)
+      : 0;
     if (watch.onBreak) return prior;
     return capDailyFreeSec(prior + clippedFreeSeconds(watch.freeSince, now, now), now);
   }
