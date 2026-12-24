@@ -561,8 +561,6 @@ export class AutomatedReportsService {
 
     const eligible = this.filterEmployees(employees, settings);
     const ids = eligible.map((e) => e.id);
-    const userIds = eligible.map((e) => e.user.id);
-    const empByUserId = new Map(eligible.map((e) => [e.user.id, e]));
 
     if (!ids.length) {
       const html = buildEveningHtml({
@@ -593,105 +591,64 @@ export class AutomatedReportsService {
       };
     }
 
-    const [leaves, taskSessions, ticketSessions, assignments, guestTickets] =
-      await Promise.all([
-        this.prisma.employeeDayLeave.findMany({
-          where: { leaveDate, employeeId: { in: ids } },
-          select: { employeeId: true, leaveType: true },
-        }),
-        // Confirmed locked task sessions only — no running / unlocked timers.
-        this.prisma.itTaskWorkSession.findMany({
-          where: {
-            employeeId: { in: ids },
-            isActive: false,
-            endedAt: { not: null, gte: from },
-            startedAt: { lte: to },
-            task: { deletedAt: null },
-          },
-          select: {
-            employeeId: true,
-            startedAt: true,
-            endedAt: true,
-            taskId: true,
-            task: {
-              select: {
-                id: true,
-                taskNumber: true,
-                title: true,
-                description: true,
-                status: true,
-                startDate: true,
-                dueDate: true,
-                createdAt: true,
-              },
+    const [leaves, taskSessions, ticketSessions] = await Promise.all([
+      this.prisma.employeeDayLeave.findMany({
+        where: { leaveDate, employeeId: { in: ids } },
+        select: { employeeId: true, leaveType: true },
+      }),
+      // Confirmed locked task sessions only — no running / unlocked timers.
+      this.prisma.itTaskWorkSession.findMany({
+        where: {
+          employeeId: { in: ids },
+          isActive: false,
+          endedAt: { not: null, gte: from },
+          startedAt: { lte: to },
+          task: { deletedAt: null },
+        },
+        select: {
+          employeeId: true,
+          startedAt: true,
+          endedAt: true,
+          taskId: true,
+          task: {
+            select: {
+              id: true,
+              taskNumber: true,
+              title: true,
+              description: true,
+              status: true,
+              startDate: true,
+              dueDate: true,
+              createdAt: true,
             },
           },
-        }),
-        this.prisma.guestTicketWorkSession.findMany({
-          where: {
-            employeeId: { in: ids },
-            isActive: false,
-            endedAt: { not: null, gte: from },
-            startedAt: { lte: to },
-          },
-          select: {
-            employeeId: true,
-            startedAt: true,
-            endedAt: true,
-            ticketId: true,
-            ticket: {
-              select: {
-                id: true,
-                ticketNumber: true,
-                title: true,
-                status: true,
-                email: true,
-                requesterName: true,
-              },
+        },
+      }),
+      this.prisma.guestTicketWorkSession.findMany({
+        where: {
+          employeeId: { in: ids },
+          isActive: false,
+          endedAt: { not: null, gte: from },
+          startedAt: { lte: to },
+        },
+        select: {
+          employeeId: true,
+          startedAt: true,
+          endedAt: true,
+          ticketId: true,
+          ticket: {
+            select: {
+              id: true,
+              ticketNumber: true,
+              title: true,
+              status: true,
+              email: true,
+              requesterName: true,
             },
           },
-        }),
-        this.prisma.itTaskAssignment.findMany({
-          where: {
-            employeeId: { in: ids },
-            isPrimary: true,
-            task: { deletedAt: null },
-          },
-          select: {
-            employeeId: true,
-            assignedAt: true,
-            task: {
-              select: {
-                id: true,
-                taskNumber: true,
-                title: true,
-                description: true,
-                status: true,
-                startDate: true,
-                dueDate: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        }),
-        this.prisma.guestTicket.findMany({
-          where: { assignedToId: { in: userIds } },
-          select: {
-            id: true,
-            ticketNumber: true,
-            title: true,
-            status: true,
-            email: true,
-            requesterName: true,
-            assignedToId: true,
-            assignedAt: true,
-            createdAt: true,
-            updatedAt: true,
-            resolvedAt: true,
-          },
-        }),
-      ]);
+        },
+      }),
+    ]);
 
     const leaveByEmp = new Map(leaves.map((l) => [l.employeeId, l.leaveType]));
 
@@ -737,26 +694,6 @@ export class AutomatedReportsService {
       const meta = ticketMetaByEmp.get(s.employeeId) || new Map();
       meta.set(s.ticketId, s.ticket);
       ticketMetaByEmp.set(s.employeeId, meta);
-    }
-
-    const inDay = (d?: Date | null) =>
-      Boolean(d && d.getTime() >= from.getTime() && d.getTime() <= to.getTime());
-
-    const assignmentsByEmp = new Map<string, typeof assignments>();
-    for (const a of assignments) {
-      const list = assignmentsByEmp.get(a.employeeId) || [];
-      list.push(a);
-      assignmentsByEmp.set(a.employeeId, list);
-    }
-
-    const ticketsByEmp = new Map<string, typeof guestTickets>();
-    for (const t of guestTickets) {
-      if (!t.assignedToId) continue;
-      const emp = empByUserId.get(t.assignedToId);
-      if (!emp) continue;
-      const list = ticketsByEmp.get(emp.id) || [];
-      list.push(t);
-      ticketsByEmp.set(emp.id, list);
     }
 
     const freeWatches = await this.prisma.employeeFreeFromTaskWatch.findMany({
@@ -826,30 +763,6 @@ export class AutomatedReportsService {
         });
       }
 
-      for (const a of assignmentsByEmp.get(emp.id) || []) {
-        const task = a.task;
-        const assignedToday =
-          inDay(a.assignedAt) || inDay(task.startDate) || inDay(task.createdAt);
-        const completedToday =
-          task.status === TaskStatus.COMPLETED && inDay(task.updatedAt);
-        // Daily scope: assigned today, completed today, or already included via locked time.
-        if (!assignedToday && !completedToday) continue;
-        if (taskMap.has(task.id)) continue;
-        const status = this.taskStatusMeta(task.status, task.dueDate, now);
-        taskMap.set(task.id, {
-          id: task.id,
-          code: task.taskNumber || task.id.slice(-6).toUpperCase(),
-          title: task.title,
-          description: this.truncateText(task.description),
-          startDate: task.startDate || task.createdAt,
-          endDate: task.dueDate,
-          statusLabel: status.label,
-          statusKind: status.kind,
-          takenSec: 0,
-          url: `${APP_BASE_URL}/tasks?taskId=${encodeURIComponent(task.id)}`,
-        });
-      }
-
       const ticketMap = new Map<string, EveningTicketRow>();
       const lockedTicketMeta = ticketMetaByEmp.get(emp.id) || new Map();
 
@@ -870,28 +783,6 @@ export class AutomatedReportsService {
         });
       }
 
-      for (const t of ticketsByEmp.get(emp.id) || []) {
-        const assignedToday = inDay(t.assignedAt) || inDay(t.createdAt);
-        const closedToday =
-          (t.status === GuestTicketStatus.RESOLVED ||
-            t.status === GuestTicketStatus.CLOSED) &&
-          (inDay(t.resolvedAt) || inDay(t.updatedAt));
-        // Daily scope: assigned today, closed today, or already included via locked time.
-        if (!assignedToday && !closedToday) continue;
-        if (ticketMap.has(t.id)) continue;
-        const status = this.ticketStatusMeta(t.status);
-        ticketMap.set(t.id, {
-          id: t.id,
-          code: t.ticketNumber,
-          subject: t.title,
-          requestedBy: t.requesterName || t.email || '—',
-          statusLabel: status.label,
-          statusKind: status.kind,
-          takenSec: 0,
-          url: `${APP_BASE_URL}/support-desk?ticketId=${encodeURIComponent(t.id)}`,
-        });
-      }
-
       const tasks = [...taskMap.values()].sort((a, b) => {
         if (b.takenSec !== a.takenSec) return b.takenSec - a.takenSec;
         return a.code.localeCompare(b.code);
@@ -906,10 +797,10 @@ export class AutomatedReportsService {
         Math.round((expectedHours - totalSecs / 3600) * 100) / 100,
       );
 
-      // Leave first; otherwise no locked task time today → Free from Task.
+      // Leave first; otherwise only employees who ran a timer on the report date are Working.
       const dayStatus: EveningDayStatus = onLeave
         ? 'LEAVE'
-        : taskSecs === 0
+        : totalSecs === 0
           ? 'FREE_FROM_TASK'
           : 'WORKING';
 
