@@ -773,8 +773,10 @@ export function TasksPage({ mode = 'all' }: { mode?: 'all' | 'mine' }) {
                             <span className="badge">{t.status.replaceAll('_', ' ')}</span>
                           </td>
                           <td className="whitespace-nowrap tabular-nums">
-                            {t.actualHours ?? 0}h
-                            {t.estimatedHours != null ? ` / ${t.estimatedHours}h` : ''}
+                            {formatHms(Math.round((t.actualHours || 0) * 3600))}
+                            {t.estimatedHours != null
+                              ? ` / ${formatHms(Math.round(t.estimatedHours * 3600))}`
+                              : ''}
                           </td>
                           <td className="whitespace-nowrap">
                             <div
